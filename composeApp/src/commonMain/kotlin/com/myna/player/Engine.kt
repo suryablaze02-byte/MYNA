@@ -120,6 +120,12 @@ class Engine(private val platform: Platform, scope: CoroutineScope, private val 
         }
     }
 
+    /** Pauses and goes back to the start of the song. */
+    fun stop() {
+        if (_state.value.playing) toggle()
+        seek(0)
+    }
+
     fun next() {
         val i = nextIndex(auto = false) ?: return
         transition(i, skipFade)

@@ -93,7 +93,7 @@ fun NowPlaying(app: AppCtx) {
     val tint by produceState<Color?>(null, t.id, app.library.prefs.tint.v) {
         value = if (app.library.prefs.tint.on) cache?.get(t)?.let(::averageColor) else null
     }
-    val bg by animateColorAsState(tint?.let { lerp(p.tray, it, 0.15f) } ?: p.tray)
+    val bg by animateColorAsState(tint?.let { lerp(p.tray.copy(alpha = 1f), it, 0.15f) } ?: p.tray.copy(alpha = 1f))
     Box(Modifier.fillMaxSize().background(bg).pointerInput(Unit) { detectTapGestures { } }.windowInsetsPadding(WindowInsets.systemBars)) {
         when (app.nav.npPage) {
             1 -> LyricsView(app, t)
@@ -118,7 +118,7 @@ private fun NpHeader(app: AppCtx, left: ImageVector, onLeft: () -> Unit, start: 
 @Composable
 internal fun HdrBtn(v: ImageVector, onClick: () -> Unit) {
     val p = LocalPal.current
-    Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(p.tile).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(44.dp).edge(Rnd(14.dp)).clip(Rnd(14.dp)).background(p.tile).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         Ico(v, 22.dp, p.ink)
     }
 }
@@ -208,7 +208,7 @@ private fun NpTiles(app: AppCtx, t: Track) {
             val liked = app.library.likes.has(t)
             val likeBg by animateColorAsState(if (liked) LikeRed else Color.White)
             Box(
-                Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(20.dp)).background(likeBg)
+                Modifier.weight(1f).fillMaxHeight().edge(Rnd(20.dp)).clip(Rnd(20.dp)).background(likeBg)
                     .clickable { app.library.likes.toggle(t) },
                 contentAlignment = Alignment.Center,
             ) { Ico(if (liked) Ic.heartOn else Ic.heart, 28.dp, if (liked) Color.White else Color(0xFF111111)) }
@@ -217,6 +217,7 @@ private fun NpTiles(app: AppCtx, t: Track) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             CtlTile(Ic.shuffle, st.shuffle) { app.engine.toggleShuffle() }
             CtlTile(Ic.prev, false) { app.engine.prev() }
+            CtlTile(Ic.stop, false) { app.engine.stop() }
             CtlTile(Ic.next, false) { app.engine.next() }
             CtlTile(Ic.repeat, st.repeat != Repeat.Off, if (st.repeat == Repeat.One) "1" else null) { app.engine.cycleRepeat() }
         }
@@ -234,12 +235,12 @@ private fun NpTiles(app: AppCtx, t: Track) {
 private fun RowScope.CtlTile(v: ImageVector, on: Boolean, badge: String? = null, onClick: () -> Unit) {
     val p = LocalPal.current
     Box(
-        Modifier.weight(1f).height(54.dp).clip(RoundedCornerShape(16.dp)).background(if (on) p.soft else p.tile).clickable(onClick = onClick),
+        Modifier.weight(1f).height(54.dp).edge(Rnd(16.dp)).clip(Rnd(16.dp)).background(if (on) p.soft else p.tile).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Ico(v, 22.dp, p.ink)
         if (badge != null) Box(
-            Modifier.align(Alignment.TopEnd).padding(6.dp).size(16.dp).clip(CircleShape).background(p.block),
+            Modifier.align(Alignment.TopEnd).padding(6.dp).size(16.dp).clip(Pill).background(p.block),
             contentAlignment = Alignment.Center,
         ) { Txt(badge, 10, FontWeight.Bold, p.onBlock) }
     }
@@ -249,7 +250,7 @@ private fun RowScope.CtlTile(v: ImageVector, on: Boolean, badge: String? = null,
 private fun RowScope.SmallTile(v: ImageVector, label: String, on: Boolean = false, onClick: () -> Unit) {
     val p = LocalPal.current
     Column(
-        Modifier.weight(1f).height(58.dp).clip(RoundedCornerShape(16.dp)).background(if (on) Lime else p.tile).clickable(onClick = onClick),
+        Modifier.weight(1f).height(58.dp).edge(Rnd(16.dp)).clip(Rnd(16.dp)).background(if (on) Lime else p.tile).clickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
         Ico(v, 18.dp, if (on) OnLime else p.ink)
@@ -265,7 +266,7 @@ fun PauseTile(app: AppCtx) {
     val bg = if (p.dark) Lime else Ink
     val fg = if (p.dark) OnLime else Lime
     Row(
-        Modifier.fillMaxWidth().height(60.dp).clip(RoundedCornerShape(20.dp)).background(bg).clickable { app.engine.toggle() },
+        Modifier.fillMaxWidth().height(60.dp).edge(Rnd(20.dp)).clip(Rnd(20.dp)).background(bg).clickable { app.engine.toggle() },
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
         Ico(if (st.playing) Ic.pause else Ic.play, 26.dp, fg)
@@ -298,11 +299,11 @@ fun SeekTile(app: AppCtx, label: String? = null) {
             contentAlignment = Alignment.CenterStart,
         ) {
             val w = maxWidth
-            Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(8.dp)).background(p.line)) {
+            Box(Modifier.fillMaxWidth().height(8.dp).clip(Rnd(8.dp)).background(p.line)) {
                 if (fades) Box(Modifier.align(Alignment.CenterEnd).fillMaxWidth((st.crossfadeSec * 1000f / dur).coerceIn(0.1f, 0.5f)).fillMaxHeight().background(Lime))
-                Box(Modifier.fillMaxWidth(v).fillMaxHeight().clip(RoundedCornerShape(8.dp)).background(p.ink))
+                Box(Modifier.fillMaxWidth(v).fillMaxHeight().clip(Rnd(8.dp)).background(p.ink))
             }
-            Box(Modifier.offset(x = (w * v - 9.dp).coerceIn(0.dp, w - 18.dp)).size(18.dp).clip(CircleShape).background(p.ink))
+            Box(Modifier.offset(x = (w * v - 9.dp).coerceIn(0.dp, w - 18.dp)).size(18.dp).clip(Pill).background(p.ink))
         }
         Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             Txt(fmtTime((v * dur).toLong()), 11, FontWeight.Bold, p.sub)
@@ -327,7 +328,7 @@ private fun LivingCover(app: AppCtx, modifier: Modifier) {
     val zoom by inf.animateFloat(1f, 1.08f, infiniteRepeatable(tween(14000, easing = FastOutSlowInEasing), RepeatMode.Reverse))
     val mode = app.library.prefs.animCovers.v
     val moving = st.playing && (mode == 0 || mode == 1 && remember(st.current?.id) { app.platform.onWifi() })
-    Box(modifier.clip(RoundedCornerShape(20.dp))) {
+    Box(modifier.clip(Rnd(20.dp))) {
         Cover(st.current, Modifier.fillMaxSize().graphicsLayer { val z = if (moving) zoom else 1f; scaleX = z; scaleY = z }, 0.dp)
     }
 }
@@ -368,7 +369,7 @@ internal fun LyricsBox(app: AppCtx, lyr: Lyrics?, modifier: Modifier) {
     val list = rememberLazyListState()
     LaunchedEffect(cur) { if (cur >= 0) list.animateScrollToItem((cur - 2).coerceAtLeast(0)) }
     val bg = if (p.dark) p.tile else Ink
-    Box(modifier.clip(RoundedCornerShape(20.dp)).background(bg)) {
+    Box(modifier.clip(Rnd(20.dp)).background(bg)) {
         val l = lyr
         when {
             l == null -> Txt("Finding lyrics…", 18, FontWeight.ExtraBold, Color.White.copy(alpha = 0.6f), modifier = Modifier.align(Alignment.Center))
@@ -407,7 +408,7 @@ private fun QueueView(app: AppCtx) {
             st.current?.let { c -> item { SongRow(c, true) { app.nav.npPage = 0 } } }
             if (st.crossfadeSec > 0 && rest.isNotEmpty()) item {
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(99.dp)).background(p.soft).padding(8.dp),
+                    Modifier.fillMaxWidth().clip(Rnd(99.dp)).background(p.soft).padding(8.dp),
                     horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Ico(Ic.fade, 16.dp, p.ink)
@@ -496,18 +497,18 @@ private fun SleepSheet(app: AppCtx) {
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).clickable { app.nav.npPage = 0 }) {
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)).background(p.tray)
+                .clip(RndTop(26.dp)).background(p.tray.copy(alpha = 1f))
                 .clickable(enabled = false) {}.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Box(Modifier.align(Alignment.CenterHorizontally).width(40.dp).height(5.dp).clip(CircleShape).background(p.line))
+            Box(Modifier.align(Alignment.CenterHorizontally).width(40.dp).height(5.dp).clip(Pill).background(p.line))
             Txt("Sleep timer", 20, FontWeight.ExtraBold)
             opts.chunked(2).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     row.forEach { (m, name) ->
                         val on = m == pick
                         Box(
-                            Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(16.dp)).background(if (on) Lime else p.tile).clickable { pick = m },
+                            Modifier.weight(1f).height(52.dp).clip(Rnd(16.dp)).background(if (on) Lime else p.tile).clickable { pick = m },
                             contentAlignment = Alignment.Center,
                         ) { Txt(name, 15, FontWeight.ExtraBold, if (on) OnLime else p.ink) }
                     }
@@ -522,13 +523,13 @@ private fun SleepSheet(app: AppCtx) {
                 else -> "at ${app.platform.clock(app.platform.nowMs() + pick * 60_000L)}"
             }
             Box(
-                Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(18.dp)).background(Lime)
+                Modifier.fillMaxWidth().height(56.dp).edge(Rnd(18.dp)).clip(Rnd(18.dp)).background(Lime)
                     .clickable { app.engine.sleep(pick); app.nav.npPage = 0 },
                 contentAlignment = Alignment.Center,
             ) { Txt("Start · stops $stops", 16, FontWeight.ExtraBold, OnLime) }
             val st by app.engine.state.collectAsState()
             if (st.sleepLeftMs != null || st.sleepEndOfSong || st.sleepEndOfAlbum) Box(
-                Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(18.dp)).background(p.tile)
+                Modifier.fillMaxWidth().height(48.dp).edge(Rnd(18.dp)).clip(Rnd(18.dp)).background(p.tile)
                     .clickable { app.engine.sleep(0); app.nav.npPage = 0 },
                 contentAlignment = Alignment.Center,
             ) { Txt("Turn timer off", 15, FontWeight.Bold) }
@@ -552,20 +553,20 @@ private fun OutputSheet(app: AppCtx) {
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).clickable { app.nav.npPage = 0 }) {
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)).background(p.tray)
+                .clip(RndTop(26.dp)).background(p.tray.copy(alpha = 1f))
                 .clickable(enabled = false) {}.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Box(Modifier.align(Alignment.CenterHorizontally).width(40.dp).height(5.dp).clip(CircleShape).background(p.line))
+            Box(Modifier.align(Alignment.CenterHorizontally).width(40.dp).height(5.dp).clip(Pill).background(p.line))
             Txt("Play on", 20, FontWeight.ExtraBold)
             devices.forEach { d ->
                 val on = d.id == cur
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (on) p.block else p.tile)
+                    Modifier.fillMaxWidth().edge(Rnd(16.dp)).clip(Rnd(16.dp)).background(if (on) p.block else p.tile)
                         .clickable { pf.setOutput(d.id); cur = d.id }.padding(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(if (on) Lime else p.tray), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(42.dp).clip(Rnd(12.dp)).background(if (on) Lime else p.tray), contentAlignment = Alignment.Center) {
                         Ico(when (d.kind) { 0 -> Ic.phone; 1 -> Ic.bt; else -> Ic.headphones }, 20.dp, if (on) OnLime else p.ink)
                     }
                     Spacer(Modifier.width(12.dp))
@@ -579,7 +580,7 @@ private fun OutputSheet(app: AppCtx) {
                 }
             }
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(p.tile).clickable { pf.openOutput() }.padding(14.dp),
+                Modifier.fillMaxWidth().edge(Rnd(16.dp)).clip(Rnd(16.dp)).background(p.tile).clickable { pf.openOutput() }.padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Ico(Ic.cast, 20.dp, p.ink)
@@ -588,7 +589,7 @@ private fun OutputSheet(app: AppCtx) {
                 Ico(Ic.chev, 18.dp, p.sub)
             }
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(p.tile).padding(horizontal = 14.dp, vertical = 4.dp),
+                Modifier.fillMaxWidth().edge(Rnd(16.dp)).clip(Rnd(16.dp)).background(p.tile).padding(horizontal = 14.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Ico(Ic.vol, 20.dp, p.ink)
@@ -614,7 +615,7 @@ private fun averageColor(img: ImageBitmap): Color? = runCatching {
 @Composable
 fun LikeBtn(app: AppCtx, t: Track, tint: Color = LocalPal.current.ink) {
     val on = app.library.likes.has(t)
-    Box(Modifier.size(44.dp).clip(CircleShape).clickable { app.library.likes.toggle(t) }, contentAlignment = Alignment.Center) {
+    Box(Modifier.size(44.dp).clip(Pill).clickable { app.library.likes.toggle(t) }, contentAlignment = Alignment.Center) {
         Ico(if (on) Ic.heartOn else Ic.heart, 24.dp, if (on) LikeRed else tint)
     }
 }
@@ -647,11 +648,12 @@ fun Transport(app: AppCtx, small: Boolean) {
         Toggle(Ic.shuffle, st.shuffle) { app.engine.toggleShuffle() }
         IconBtn(Ic.prev) { app.engine.prev() }
         RoundBtn(if (st.playing) Ic.pause else Ic.play, big, Lime, OnLime) { app.engine.toggle() }
+        IconBtn(Ic.stop) { app.engine.stop() }
         IconBtn(Ic.next) { app.engine.next() }
         Box {
             Toggle(Ic.repeat, st.repeat != Repeat.Off) { app.engine.cycleRepeat() }
             if (st.repeat == Repeat.One) {
-                Box(Modifier.align(Alignment.TopEnd).size(16.dp).clip(CircleShape).background(p.block), contentAlignment = Alignment.Center) {
+                Box(Modifier.align(Alignment.TopEnd).size(16.dp).clip(Pill).background(p.block), contentAlignment = Alignment.Center) {
                     Txt("1", 10, FontWeight.Bold, p.onBlock)
                 }
             }
@@ -663,7 +665,7 @@ fun Transport(app: AppCtx, small: Boolean) {
 private fun Toggle(v: ImageVector, on: Boolean, onClick: () -> Unit) {
     val p = LocalPal.current
     Box(
-        Modifier.size(44.dp).clip(CircleShape).background(if (on) p.soft else p.tray).clickable(onClick = onClick),
+        Modifier.size(44.dp).clip(Pill).background(if (on) p.soft else p.tray).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Ico(v, 20.dp, if (on) p.ink else p.sub) }
 }
@@ -674,7 +676,7 @@ fun FadeChip(app: AppCtx) {
     val p = LocalPal.current
     val st by app.engine.state.collectAsState()
     Row(
-        Modifier.clip(RoundedCornerShape(12.dp)).background(if (st.fading) Lime else p.soft)
+        Modifier.clip(Rnd(12.dp)).background(if (st.fading) Lime else p.soft)
             .clickable { app.nav.push(Page.Set(0)) }.padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

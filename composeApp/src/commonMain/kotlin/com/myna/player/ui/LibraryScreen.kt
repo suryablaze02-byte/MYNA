@@ -171,11 +171,11 @@ fun LibraryScreen(app: AppCtx) {
                 }
                 2 -> items(artists, key = { "a" + it.name }, span = { GridItemSpan(maxLineSpan) }) { a ->
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(p.tile)
+                        Modifier.fillMaxWidth().edge(Rnd(16.dp)).clip(Rnd(16.dp)).background(p.tile)
                             .clickable { nav.push(Page.ArtistP(a.name)) }.padding(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Cover(a.tracks.first(), Modifier.size(46.dp).clip(CircleShape), 23.dp)
+                        Cover(a.tracks.first(), Modifier.size(46.dp).clip(Pill), 23.dp)
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Txt(a.name, 15, FontWeight.ExtraBold)
@@ -199,11 +199,11 @@ fun LibraryScreen(app: AppCtx) {
                 }
                 else -> items(folders, key = { "f" + it.first }, span = { GridItemSpan(maxLineSpan) }) { (f, ts) ->
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(p.tile)
+                        Modifier.fillMaxWidth().edge(Rnd(16.dp)).clip(Rnd(16.dp)).background(p.tile)
                             .clickable { nav.push(Page.ListP("folder:$f")) }.padding(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Box(Modifier.size(46.dp).clip(RoundedCornerShape(12.dp)).background(p.soft), contentAlignment = Alignment.Center) { Ico(Ic.folder, 22.dp, p.ink) }
+                        Box(Modifier.size(46.dp).clip(Rnd(12.dp)).background(p.soft), contentAlignment = Alignment.Center) { Ico(Ic.folder, 22.dp, p.ink) }
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Txt(f.substringAfterLast('/').ifEmpty { "Phone" }, 15, FontWeight.ExtraBold)
@@ -222,7 +222,7 @@ fun LibraryScreen(app: AppCtx) {
 @Composable
 private fun SortRow(label: String, onClick: () -> Unit) {
     val p = LocalPal.current
-    Row(Modifier.padding(top = 4.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.padding(top = 4.dp).clip(Rnd(8.dp)).clickable(onClick = onClick).padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Txt("Sort: $label", 13, FontWeight.Bold, p.sub)
         Spacer(Modifier.width(4.dp))
         Ico(Ic.down, 14.dp, p.sub)
@@ -252,7 +252,7 @@ private fun BoxScope.AzRail(songs: List<Track>, byArtist: Boolean, grid: LazyGri
     ) {
         letters.forEach { c ->
             val on = c == cur
-            Box(Modifier.size(14.dp, 15.dp).clip(RoundedCornerShape(4.dp)).background(if (on) Lime else Color.Transparent), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(14.dp, 15.dp).clip(Rnd(4.dp)).background(if (on) Lime else Color.Transparent), contentAlignment = Alignment.Center) {
                 Txt(c.toString(), 9, FontWeight.ExtraBold, if (on) OnLime else p.sub)
             }
         }
@@ -283,7 +283,7 @@ private fun PlaylistRow(app: AppCtx, name: String) {
     val p = LocalPal.current
     val ts = app.library.playlists.songs(name).tracks
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(p.tile)
+        Modifier.fillMaxWidth().edge(Rnd(16.dp)).clip(Rnd(16.dp)).background(p.tile)
             .clickable { app.nav.push(Page.ListP("pl:$name")) }.padding(start = 8.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -303,7 +303,7 @@ private fun PlaylistRow(app: AppCtx, name: String) {
 @Composable
 private fun Mosaic(ts: List<Track>, size: Dp) {
     if (ts.size < 4) { Cover(ts.firstOrNull(), Modifier.size(size), 10.dp); return }
-    Column(Modifier.size(size).clip(RoundedCornerShape(10.dp))) {
+    Column(Modifier.size(size).clip(Rnd(10.dp))) {
         for (r in 0..1) Row { for (c in 0..1) Cover(ts[r * 2 + c], Modifier.size(size / 2), 0.dp) }
     }
 }
@@ -381,7 +381,7 @@ internal fun NameDialog(onDone: (String) -> Unit, onClose: () -> Unit) {
     val p = LocalPal.current
     var name by remember { mutableStateOf("") }
     MynaDialog("New playlist", "Create", Lime to OnLime, enabled = name.isNotBlank(), onConfirm = { onDone(name) }, onClose = onClose) {
-        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(p.tray).padding(14.dp)) {
+        Box(Modifier.fillMaxWidth().clip(Rnd(14.dp)).background(p.tray).padding(14.dp)) {
             if (name.isEmpty()) Txt("Name", 16, FontWeight.SemiBold, p.sub)
             BasicTextField(
                 name, { name = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
@@ -407,17 +407,17 @@ private fun MynaDialog(
     val p = LocalPal.current
     Dialog(onDismissRequest = onClose) {
         Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(p.tile).padding(20.dp),
+            Modifier.fillMaxWidth().edge(Rnd(26.dp)).clip(Rnd(26.dp)).background(p.tile).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Txt(title, 20, FontWeight.ExtraBold, lines = 2)
             body()
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(Modifier.weight(1f).height(48.dp).clip(CircleShape).background(p.tray).clickable(onClick = onClose), Alignment.Center) {
+                Box(Modifier.weight(1f).height(48.dp).clip(Pill).background(p.tray).clickable(onClick = onClose), Alignment.Center) {
                     Txt("Cancel", 15, FontWeight.ExtraBold)
                 }
                 Box(
-                    Modifier.weight(1f).height(48.dp).clip(CircleShape).background(if (enabled) colors.first else p.line)
+                    Modifier.weight(1f).height(48.dp).clip(Pill).background(if (enabled) colors.first else p.line)
                         .clickable(enabled) { onConfirm(); onClose() },
                     Alignment.Center,
                 ) { Txt(action, 15, FontWeight.ExtraBold, if (enabled) colors.second else p.sub) }
@@ -569,7 +569,7 @@ fun ArtistScreen(app: AppCtx, name: String) {
     LazyVerticalGrid(cols, Modifier.fillMaxSize(), contentPadding = PAD, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item(span = { GridItemSpan(maxLineSpan) }) { PageHdr(app) }
         item(span = { GridItemSpan(maxLineSpan) }) {
-            Box(Modifier.fillMaxWidth().aspectRatio(if (app.wide) 2.4f else 1.25f).clip(RoundedCornerShape(20.dp))) {
+            Box(Modifier.fillMaxWidth().aspectRatio(if (app.wide) 2.4f else 1.25f).clip(Rnd(20.dp))) {
                 CoverFill(net?.pictureTrack ?: list.firstOrNull())
                 Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent, Color(0xB8000000)))))
                 Column(Modifier.align(Alignment.BottomStart).padding(14.dp).padding(end = 64.dp)) {

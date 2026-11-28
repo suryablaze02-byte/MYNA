@@ -134,7 +134,7 @@ fun SearchScreen(app: AppCtx) {
                 }
             }
             if (tab == 0 && albums.size + webAlbums.size > 4) item {
-                Txt("See all ${albums.size + webAlbums.size}", 14, FontWeight.ExtraBold, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { nav.searchTab = 2 }.padding(8.dp))
+                Txt("See all ${albums.size + webAlbums.size}", 14, FontWeight.ExtraBold, modifier = Modifier.clip(Rnd(8.dp)).clickable { nav.searchTab = 2 }.padding(8.dp))
             }
         }
         val webArtist = online?.artist?.takeIf { w -> w != topArtist && artists.none { it.name.equals(w.name, true) } }
@@ -177,7 +177,7 @@ private fun SearchField(app: AppCtx, onSearch: () -> Unit) {
     val keys = LocalSoftwareKeyboardController.current
     val typed = app.nav.query.isNotEmpty()
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(p.tile).padding(horizontal = 14.dp, vertical = 14.dp),
+        Modifier.fillMaxWidth().edge(Rnd(16.dp)).clip(Rnd(16.dp)).background(p.tile).padding(horizontal = 14.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Ico(Ic.search, 20.dp, if (typed) p.ink else p.sub)
@@ -192,7 +192,7 @@ private fun SearchField(app: AppCtx, onSearch: () -> Unit) {
                 keyboardActions = KeyboardActions(onSearch = { onSearch(); keys?.hide() }),
             )
         }
-        if (typed) Box(Modifier.clip(CircleShape).clickable { app.nav.query = "" }.padding(2.dp)) { Ico(Ic.x, 18.dp, p.sub) }
+        if (typed) Box(Modifier.clip(Pill).clickable { app.nav.query = "" }.padding(2.dp)) { Ico(Ic.x, 18.dp, p.sub) }
     }
 }
 
@@ -244,7 +244,7 @@ private fun androidx.compose.foundation.layout.RowScope.MoodTile(name: String, i
 private fun TopResult(cover: Track, kind: String, title: String, sub: String, round: Boolean, onPlay: () -> Unit, onClick: () -> Unit) {
     val p = LocalPal.current
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(p.tile).clickable(onClick = onClick).padding(12.dp),
+        Modifier.fillMaxWidth().edge(Rnd(20.dp)).clip(Rnd(20.dp)).background(p.tile).clickable(onClick = onClick).padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Cover(cover, Modifier.size(72.dp), if (round) 36.dp else 14.dp)
@@ -262,7 +262,7 @@ private fun TopResult(cover: Track, kind: String, title: String, sub: String, ro
 private fun LinkRow(t: Track, title: String, sub: String, round: Boolean, onClick: () -> Unit) {
     val p = LocalPal.current
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(p.tile).clickable(onClick = onClick).padding(8.dp),
+        Modifier.fillMaxWidth().edge(Rnd(16.dp)).clip(Rnd(16.dp)).background(p.tile).clickable(onClick = onClick).padding(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Cover(t, Modifier.size(46.dp), if (round) 23.dp else 10.dp)

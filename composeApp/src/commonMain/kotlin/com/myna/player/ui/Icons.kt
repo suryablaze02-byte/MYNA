@@ -12,6 +12,7 @@ import androidx.compose.ui.unit.dp
 object Ic {
     val play = fill("M7 4.5v15l13-7.5z")
     val pause = fill("M6 4.5h4v15H6zM14 4.5h4v15h-4z")
+    val stop = fill("M6 6h12v12H6z")
     val next = fill("M5 5v14l10-7zM16 5h3v14h-3z")
     val prev = fill("M19 5v14L9 12zM5 5h3v14H5z")
     val shuffle = stroke("M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5")

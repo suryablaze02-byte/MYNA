@@ -70,7 +70,7 @@ fun Tile(
     onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
-        modifier.clip(RoundedCornerShape(radius)).background(color)
+        modifier.edge(Rnd(radius)).clip(Rnd(radius)).background(color)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(pad),
         content = content,
     )
@@ -83,7 +83,7 @@ fun Ico(v: ImageVector, size: Dp = 22.dp, tint: Color = LocalPal.current.ink, mo
 /** What a screen reader says for the icons that are buttons on their own (no text beside them). */
 private val spoken by lazy {
     mapOf(
-        Ic.play to "Play", Ic.pause to "Pause", Ic.next to "Next", Ic.prev to "Previous", Ic.shuffle to "Shuffle", Ic.repeat to "Repeat",
+        Ic.play to "Play", Ic.pause to "Pause", Ic.next to "Next", Ic.prev to "Previous", Ic.stop to "Stop", Ic.shuffle to "Shuffle", Ic.repeat to "Repeat",
         Ic.gear to "Settings", Ic.back to "Back", Ic.down to "Close", Ic.x to "Clear", Ic.more to "More options",
         Ic.heart to "Like", Ic.heartOn to "Liked", Ic.refresh to "Refresh",
     )
@@ -91,14 +91,14 @@ private val spoken by lazy {
 
 @Composable
 fun RoundBtn(v: ImageVector, size: Dp, bg: Color, fg: Color, iconSize: Dp = size * 0.45f, onClick: () -> Unit) {
-    Box(Modifier.size(size).clip(CircleShape).background(bg).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size).clip(Pill).background(bg).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         Ico(v, iconSize, fg)
     }
 }
 
 @Composable
 fun IconBtn(v: ImageVector, tint: Color = LocalPal.current.ink, size: Dp = 44.dp, onClick: () -> Unit) {
-    Box(Modifier.size(size).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size).clip(Pill).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         Ico(v, 22.dp, tint)
     }
 }
@@ -109,7 +109,7 @@ fun Cover(track: Track?, modifier: Modifier, radius: Dp = 12.dp) {
     val cache = LocalArt.current
     val img by produceState<ImageBitmap?>(null, track?.let { if (it.online) it.id else it.albumKey }) { value = track?.let { cache?.get(it) } }
     val p = LocalPal.current
-    Box(modifier.clip(RoundedCornerShape(radius)).background(p.line), contentAlignment = Alignment.Center) {
+    Box(modifier.clip(Rnd(radius)).background(p.line), contentAlignment = Alignment.Center) {
         val bmp = img
         if (bmp != null) Image(bmp, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         else MynaMark(32.dp, line = p.sub, accent = p.sub)
@@ -140,7 +140,7 @@ fun SongRow(
     val fg = if (current) p.onBlock else p.ink
     val sub = if (current) p.onBlock.copy(alpha = 0.75f) else p.sub
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (current) p.block else p.tile)
+        Modifier.fillMaxWidth().edge(Rnd(16.dp)).clip(Rnd(16.dp)).background(if (current) p.block else p.tile)
             .clickable(onClick = onClick).padding(start = 8.dp, end = if (trail != null) 0.dp else 8.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -165,7 +165,7 @@ fun EqBars(color: Color) {
     Row(Modifier.height(12.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.Bottom) {
         listOf(0, 180, 360).forEach { d ->
             val h by inf.animateFloat(0.3f, 1f, infiniteRepeatable(tween(420, d, LinearEasing), RepeatMode.Reverse))
-            Box(Modifier.width(3.dp).fillMaxHeight(h).clip(RoundedCornerShape(1.dp)).background(color))
+            Box(Modifier.width(3.dp).fillMaxHeight(h).edge(Rnd(1.dp)).clip(Rnd(1.dp)).background(color))
         }
     }
 }
@@ -174,7 +174,7 @@ fun EqBars(color: Color) {
 fun Chip(text: String, on: Boolean, onClick: () -> Unit) {
     val p = LocalPal.current
     Box(
-        Modifier.clip(RoundedCornerShape(12.dp)).background(if (on) p.block else p.tile).clickable(onClick = onClick)
+        Modifier.edge(Rnd(12.dp)).clip(Rnd(12.dp)).background(if (on) p.block else p.tile).clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 9.dp),
     ) { Txt(text, 14, FontWeight.Bold, if (on) p.onBlock else p.ink) }
 }
@@ -184,7 +184,7 @@ fun Chip(text: String, on: Boolean, onClick: () -> Unit) {
 fun RowScope.ActionTile(v: ImageVector, text: String, accent: Boolean, onClick: () -> Unit) {
     val p = LocalPal.current
     Row(
-        Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(if (accent) Lime else p.tile)
+        Modifier.weight(1f).edge(Rnd(16.dp)).clip(Rnd(16.dp)).background(if (accent) Lime else p.tile)
             .clickable(onClick = onClick).padding(vertical = 14.dp),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -205,9 +205,9 @@ fun MynaSlider(
     val frac = ((value - range.start) / (range.endInclusive - range.start)).coerceIn(0f, 1f)
     Slider(
         value, onChange, modifier, onValueChangeFinished = done, valueRange = range, steps = steps,
-        thumb = { Box(Modifier.size(22.dp).clip(CircleShape).background(p.ink)) },
+        thumb = { Box(Modifier.size(22.dp).clip(Pill).background(p.ink)) },
         track = {
-            Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(p.line)) {
+            Box(Modifier.fillMaxWidth().height(6.dp).clip(Rnd(3.dp)).background(p.line)) {
                 Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(p.ink))
             }
         },

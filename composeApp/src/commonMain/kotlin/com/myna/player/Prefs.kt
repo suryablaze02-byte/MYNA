@@ -16,6 +16,8 @@ class Prefs(private val p: Platform) {
 
     /** 0 = system, 1 = light, 2 = dark. */
     val theme = Pref("theme", 0)
+    /** Index into SKINS; 0 is Bento. */
+    val skin = Pref("skin", 0)
     /** Living cover: 0 = on, 1 = Wi-Fi only, 2 = off. */
     val animCovers = Pref("animCovers", 0)
     val tint = Pref("tint", 1)

@@ -1,5 +1,6 @@
 package com.myna.player.ui
 
+import androidx.compose.ui.graphics.luminance
 import com.myna.player.device
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -57,7 +58,10 @@ import com.myna.player.artists
 import com.myna.player.fmtTotal
 import kotlin.math.roundToInt
 
-internal val PAD = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp)
+/** Space the phone's floating bar covers at the bottom of the screen, so lists can scroll out from under it. */
+val LocalBarPad = androidx.compose.runtime.compositionLocalOf { 0.dp }
+
+internal val PAD: PaddingValues @Composable get() = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp + LocalBarPad.current)
 
 @Composable
 internal fun Header(title: String, small: String? = null, app: AppCtx, back: Boolean = false, gear: Boolean = false, search: Boolean = false) {
@@ -65,7 +69,7 @@ internal fun Header(title: String, small: String? = null, app: AppCtx, back: Boo
         if (back) { HdrBtn(Ic.back) { app.nav.back() }; Spacer(Modifier.width(12.dp)) }
         else if (title == "Home") {
             // The mark on a lime tile, like the app icon; a bare thin line was hard to read.
-            Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(Lime), contentAlignment = Alignment.Center) { MynaMark(32.dp, line = OnLime, accent = OnLime) }
+            Box(Modifier.size(44.dp).edge(Rnd(14.dp)).clip(Rnd(14.dp)).background(Lime), contentAlignment = Alignment.Center) { MynaMark(32.dp, line = OnLime, accent = OnLime) }
             Spacer(Modifier.width(12.dp))
         }
         Column(Modifier.weight(1f)) {
@@ -159,7 +163,7 @@ fun HomeScreen(app: AppCtx) {
         val name = if (liked.isNotEmpty()) "Liked songs" else "Your library"
         val play = { if (list.isNotEmpty()) { app.engine.play(list, 0, from = name); app.nav.nowPlaying = true } }
         val hero: @Composable (Modifier) -> Unit = { m ->
-            Box(m.clip(RoundedCornerShape(if (app.wide) 24.dp else 20.dp))
+            Box(m.clip(Rnd(if (app.wide) 24.dp else 20.dp))
                 .clickable { if (liked.isNotEmpty()) { app.nav.push(Page.ListP("liked")) } else play() }) {
                 CoverFill(list.firstOrNull())
                 Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xB8000000)))))
@@ -175,7 +179,7 @@ fun HomeScreen(app: AppCtx) {
             Tile(m, color = p.block, onClick = { app.nav.push(Page.Set(4)) }) {
                 Txt("This week", 12, FontWeight.Bold, p.onBlock.copy(alpha = 0.7f))
                 Spacer(Modifier.weight(1f))
-                Txt(fmtListened(weekMs), 30, FontWeight.ExtraBold, if (p.dark) p.onBlock else Lime)
+                Txt(fmtListened(weekMs), 30, FontWeight.ExtraBold, if (kotlin.math.abs(Lime.luminance() - p.block.luminance()) < 0.3f) p.onBlock else Lime)
                 Txt("listened", 12, FontWeight.Bold, p.onBlock.copy(alpha = 0.7f))
             }
         }
@@ -244,7 +248,7 @@ private fun fmtListened(ms: Long): String {
 private fun CoverStack(ts: List<Track>, edge: Color) {
     Box(Modifier.height(38.dp)) {
         ts.forEachIndexed { i, t ->
-            Box(Modifier.offset(x = (i * 26).dp).size(38.dp).clip(RoundedCornerShape(10.dp)).background(edge).padding(2.dp)) {
+            Box(Modifier.offset(x = (i * 26).dp).size(38.dp).clip(Rnd(10.dp)).background(edge).padding(2.dp)) {
                 Cover(t, Modifier.fillMaxSize(), 8.dp)
             }
         }

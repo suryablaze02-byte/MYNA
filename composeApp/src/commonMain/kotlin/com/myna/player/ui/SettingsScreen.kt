@@ -1,5 +1,10 @@
 package com.myna.player.ui
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.border
 import com.myna.player.REGIONS
 import com.myna.player.device
 import androidx.compose.foundation.shape.CircleShape
@@ -40,7 +45,7 @@ import com.myna.player.Prefs
 import com.myna.player.fmtTime
 import kotlin.math.roundToInt
 
-private const val VERSION = "1.2.1"
+private const val VERSION = "1.3.0"
 private val AppCtx.version get() = platform.updater?.version ?: VERSION
 private val THEMES = listOf("System", "Light", "Dark")
 private val ANIM = listOf("On", "Wi-Fi only", "Off")
@@ -68,7 +73,7 @@ fun SettingsScreen(app: AppCtx) {
         item {
             Tile(Modifier.fillMaxWidth(), color = p.soft, pad = 12.dp, onClick = { app.nav.push(Page.Set(5)) }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(48.dp).clip(RoundedCornerShape(13.dp)).background(Color(0xFF111111)), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(48.dp).clip(Rnd(13.dp)).background(Color(0xFF111111)), contentAlignment = Alignment.Center) {
                         MynaMark(34.dp, line = Color.White)
                     }
                     Spacer(Modifier.width(12.dp))
@@ -92,7 +97,7 @@ fun SettingsScreen(app: AppCtx) {
         }
         item {
             Group(
-                { HubRow(Ic.image, "Appearance", "${THEMES[pr.theme.v]} · Animated ${ANIM[pr.animCovers.v]}", go(1)) },
+                { HubRow(Ic.image, "Appearance", "${SKINS.getOrElse(pr.skin.v) { SKINS[0] }.name} · ${THEMES[pr.theme.v]}", go(1)) },
                 { HubRow(Ic.moon, "Sleep timer", sleepLabel(st.sleepLeftMs, st.sleepEndOfSong, st.sleepEndOfAlbum) ?: "Fade 30 s", go(3)) },
                 { HubRow(Ic.compass, "Region", REGIONS.first { it.first == pr.region }.second, go(7)) },
                 { HubRow(Ic.heart, "Liked songs", "${app.library.likes.tracks.size}") { app.nav.push(Page.ListP("liked")) } },
@@ -126,7 +131,7 @@ private fun sleepLabel(left: Long?, endOfSong: Boolean, endOfAlbum: Boolean = fa
 @Composable
 private fun Group(vararg rows: @Composable () -> Unit) {
     val p = LocalPal.current
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(p.tile).padding(horizontal = 12.dp, vertical = 2.dp)) {
+    Column(Modifier.fillMaxWidth().edge(Rnd(20.dp)).clip(Rnd(20.dp)).background(p.tile).padding(horizontal = 12.dp, vertical = 2.dp)) {
         rows.forEachIndexed { i, row ->
             if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(p.line))
             row()
@@ -138,7 +143,7 @@ private fun Group(vararg rows: @Composable () -> Unit) {
 private fun HubRow(icon: ImageVector, name: String, value: String, onClick: () -> Unit) {
     val p = LocalPal.current
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(36.dp).clip(RoundedCornerShape(11.dp)).background(p.tray), contentAlignment = Alignment.Center) { Ico(icon, 18.dp) }
+        Box(Modifier.size(36.dp).clip(Rnd(11.dp)).background(p.tray), contentAlignment = Alignment.Center) { Ico(icon, 18.dp) }
         Spacer(Modifier.width(12.dp))
         Txt(name, 15, FontWeight.Bold)
         Spacer(Modifier.width(8.dp))
@@ -247,9 +252,10 @@ private fun LazyListScope.regionSet(app: AppCtx) {
 
 private fun LazyListScope.look(app: AppCtx) {
     val pr = app.library.prefs
+    item { Group({ SkinPicker(pr.skin.v) { pr.skin.set(it) } }) }
     item {
         Group(
-            { ChoiceRow("Theme", null, THEMES, pr.theme.v) { pr.theme.set(it) } },
+            { ChoiceRow("Theme", SKINS.getOrElse(pr.skin.v) { SKINS[0] }.let { if (it.dark != it.light) null else "This skin has one look" }, THEMES, pr.theme.v) { pr.theme.set(it) } },
             { ChoiceRow("Animated covers", "The cover slowly moves while a song plays", ANIM, pr.animCovers.v) { pr.animCovers.set(it) } },
         )
     }
@@ -283,7 +289,7 @@ private fun LazyListScope.librarySet(app: AppCtx) {
             @Composable {
                 val off = f in pr.excluded
                 Row(Modifier.fillMaxWidth().clickable { pr.toggleFolder(f); again() }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(36.dp).clip(RoundedCornerShape(11.dp)).background(p.tray), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(36.dp).clip(Rnd(11.dp)).background(p.tray), contentAlignment = Alignment.Center) {
                         Ico(Ic.folder, 18.dp, if (off) p.sub else p.ink)
                     }
                     Spacer(Modifier.width(12.dp))
@@ -319,7 +325,7 @@ private fun LazyListScope.sleep(app: AppCtx) {
             Txt("The music fades out over the last 30 seconds, then stops.", 12, FontWeight.SemiBold, fg.copy(alpha = 0.7f), lines = 2)
             if (label != null) {
                 Spacer(Modifier.height(12.dp))
-                Box(Modifier.clip(RoundedCornerShape(12.dp)).background(OnLime).clickable { app.engine.sleep(0) }.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                Box(Modifier.clip(Rnd(12.dp)).background(OnLime).clickable { app.engine.sleep(0) }.padding(horizontal = 16.dp, vertical = 10.dp)) {
                     Txt("Turn off", 14, FontWeight.Bold, Lime)
                 }
             }
@@ -392,7 +398,7 @@ private fun MonthChart(app: AppCtx) {
                     Txt("${mins[i]}", 11, FontWeight.Bold, p.sub)
                     Box(
                         Modifier.fillMaxWidth().fillMaxHeight(0.75f * mins[i] / top + 0.02f)
-                            .clip(RoundedCornerShape(8.dp)).background(if (i == 5) Lime else p.ink),
+                            .clip(Rnd(8.dp)).background(if (i == 5) Lime else p.ink),
                     )
                     Spacer(Modifier.height(4.dp))
                     Txt(MONTHS[((m % 12) + 12) % 12], 11, color = p.sub)
@@ -406,7 +412,7 @@ private fun LazyListScope.about(app: AppCtx) {
     item {
         val p = LocalPal.current
         Tile(Modifier.fillMaxWidth(), pad = 20.dp) {
-            Box(Modifier.size(64.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xFF111111)), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(64.dp).clip(Rnd(16.dp)).background(Color(0xFF111111)), contentAlignment = Alignment.Center) {
                 MynaMark(46.dp, line = Color.White)
             }
             Spacer(Modifier.height(12.dp))
@@ -467,14 +473,14 @@ internal fun UpdateTile(app: AppCtx, banner: Boolean = false) {
             }
             if (action != null) {
                 Spacer(Modifier.width(10.dp))
-                Box(Modifier.clip(CircleShape).background(if (banner) OnLime else Lime).padding(horizontal = 18.dp, vertical = 10.dp)) {
+                Box(Modifier.clip(Pill).background(if (banner) OnLime else Lime).padding(horizontal = 18.dp, vertical = 10.dp)) {
                     Txt(action, 14, FontWeight.ExtraBold, if (banner) Lime else OnLime)
                 }
             }
         }
         (s as? Update.Downloading)?.let { d ->
             Spacer(Modifier.height(10.dp))
-            Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(ink.copy(alpha = 0.15f))) {
+            Box(Modifier.fillMaxWidth().height(6.dp).clip(Pill).background(ink.copy(alpha = 0.15f))) {
                 Box(Modifier.fillMaxWidth(d.percent / 100f).fillMaxHeight().background(ink))
             }
         }
@@ -494,7 +500,7 @@ private fun SliderTile(title: String, value: String, v: Float, max: Int, ticks: 
         if (ticks) Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             (0..max).forEach { n ->
                 val on = n == v.roundToInt()
-                Box(Modifier.clip(RoundedCornerShape(4.dp)).background(if (on) Lime else Color.Transparent).padding(horizontal = 3.dp)) {
+                Box(Modifier.clip(Rnd(4.dp)).background(if (on) Lime else Color.Transparent).padding(horizontal = 3.dp)) {
                     Txt("$n", 10, FontWeight.ExtraBold, if (on) OnLime else p.sub)
                 }
             }
@@ -550,11 +556,11 @@ private fun ChoiceRow(name: String, hint: String?, options: List<String>, select
     val p = LocalPal.current
     @Composable
     fun Seg(modifier: Modifier) {
-        Row(modifier.clip(RoundedCornerShape(12.dp)).background(p.line).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(modifier.clip(Rnd(12.dp)).background(p.line).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             options.forEachIndexed { i, o ->
                 val on = i == selected
                 Box(
-                    (if (inline) Modifier else Modifier.weight(1f)).clip(RoundedCornerShape(9.dp)).background(if (on) p.tile else Color.Transparent)
+                    (if (inline) Modifier else Modifier.weight(1f)).clip(Rnd(9.dp)).background(if (on) p.tile else Color.Transparent)
                         .clickable { pick(i) }.padding(horizontal = if (inline) 10.dp else 2.dp, vertical = 8.dp),
                     contentAlignment = Alignment.Center,
                 ) { Txt(o, 12, FontWeight.ExtraBold, if (on) p.ink else p.sub) }
@@ -569,5 +575,43 @@ private fun ChoiceRow(name: String, hint: String?, options: List<String>, select
         RowText(name, hint)
         Spacer(Modifier.height(8.dp))
         Seg(Modifier.fillMaxWidth())
+    }
+}
+
+/** Every skin as a little swatch in its own colours; the picked one has a thick ring. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun SkinPicker(selected: Int, pick: (Int) -> Unit) {
+    val p = LocalPal.current
+    Column(Modifier.fillMaxWidth().padding(vertical = 11.dp)) {
+        RowText("Skin", "Colours, corners and font. The layout stays the same.")
+        Spacer(Modifier.height(10.dp))
+        // An even grid of same-size cards; each shows the skin's own background, a tile in its corners and border, and its accent.
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SKINS.withIndex().chunked(3).forEach { row ->
+                Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { (i, s) ->
+                        val sp = if (p.dark) s.dark else s.light
+                        val on = i == selected
+                        Column(
+                            Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(14.dp)).background(if (sp.tray.alpha < 1f) (if (sp.dark) Color(0xFF1A1630) else Color.White) else sp.tray)
+                                .border(if (on) 3.dp else 1.dp, if (on) p.ink else p.line, RoundedCornerShape(14.dp))
+                                .semantics { this.selected = on; role = Role.RadioButton }
+                                .clickable { pick(i) }.padding(horizontal = 8.dp, vertical = 10.dp),
+                        ) {
+                            Box(
+                                Modifier.fillMaxWidth().height(28.dp).clip(RoundedCornerShape(8.dp * s.round))
+                                    .background(if (sp.tile.alpha < 0.5f) sp.ink.copy(alpha = 0.15f) else sp.tile)
+                                    .border(s.border.coerceAtMost(2.dp), if (s.border > 0.dp) sp.ink.copy(alpha = 0.4f) else Color.Transparent, RoundedCornerShape(8.dp * s.round)),
+                                contentAlignment = Alignment.CenterStart,
+                            ) { Box(Modifier.padding(start = 8.dp).size(12.dp).clip(CircleShape).background(sp.accent)) }
+                            Spacer(Modifier.height(8.dp))
+                            Txt(s.name, 13, FontWeight.ExtraBold, sp.ink, lines = 2)
+                        }
+                    }
+                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
     }
 }

@@ -49,7 +49,8 @@ country's charts and hits. Tap ⋯ on any song to jump to its full album or its 
 - **Region**: India, United States, United Kingdom, Canada, Australia or Global. Discover shows that region's Top 50 and hits, and album pages use its music store.
 - **Search**: songs, albums and artists. A film name such as *Kabir Singh* finds the film's soundtrack.
 - **Go to album**: from any song, opens its full album with every song on it, even for songs you stream.
-- **Now Playing**: crossfade, swipe the cover to change song, synced lyrics, the queue, a sleep timer and the output device.
+- **Now Playing**: play, pause and stop, crossfade, swipe the cover to change song, synced lyrics, the queue, a sleep timer and the output device.
+- **Skins**: Bento plus Clay, Brutalist, Swiss, Glass, Mono, Midnight, Soft UI, Liquid Glass, Material and Pixel (Settings › Appearance › Skin).
 
 #### Your library
 - **Liked songs and playlists**: the heart turns red when you like a song.

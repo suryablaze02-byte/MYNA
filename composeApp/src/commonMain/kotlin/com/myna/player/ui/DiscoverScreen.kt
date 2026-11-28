@@ -59,7 +59,7 @@ fun DiscoverScreen(app: AppCtx) {
     LaunchedEffect(Unit) { if (shelves.isEmpty()) d.refresh() }
 
     LazyColumn(
-        Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+        Modifier.fillMaxSize(), contentPadding = PAD,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item {
@@ -116,7 +116,7 @@ fun SongCard(t: Track, current: Boolean, onClick: () -> Unit) {
     Tile(Modifier.width(140.dp), pad = 8.dp, onClick = onClick) {
         Box {
             Cover(t, Modifier.fillMaxWidth().aspectRatio(1f), 12.dp)
-            if (current) Box(Modifier.align(Alignment.BottomEnd).padding(6.dp).size(24.dp).clip(CircleShape).background(Lime), contentAlignment = Alignment.Center) {
+            if (current) Box(Modifier.align(Alignment.BottomEnd).padding(6.dp).size(24.dp).clip(Pill).background(Lime), contentAlignment = Alignment.Center) {
                 Ico(Ic.play, 12.dp, OnLime)
             }
         }

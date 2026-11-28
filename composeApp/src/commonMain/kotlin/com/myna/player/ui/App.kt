@@ -40,6 +40,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
@@ -109,10 +114,11 @@ class AppCtx(val platform: Platform, val engine: Engine, val library: Library, v
 
 @Composable
 fun MynaApp(platform: Platform, engine: Engine, library: Library, nav: Nav) {
-    MynaTheme(library.prefs.theme.v) {
+    MynaTheme(library.prefs.theme.v, library.prefs.skin.v) {
         CompositionLocalProvider(LocalArt provides library.art) {
             val p = LocalPal.current
-            BoxWithConstraints(Modifier.fillMaxSize().background(p.tray)) {
+            BoxWithConstraints(Modifier.fillMaxSize().background(p.tray.copy(alpha = 1f))) {
+                SkinWall()
                 val app = AppCtx(platform, engine, library, nav, wide = maxWidth >= 760.dp)
                 // On phones, size everything in the same proportion to the screen as the mockup
                 // (its 300px phone lays out about 330dp wide), so wide phones don't look slim.
@@ -153,12 +159,26 @@ private fun PageContent(app: AppCtx) {
 @Composable
 private fun PhoneLayout(app: AppCtx) {
     val st by app.engine.state.collectAsState()
-    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars)) {
-        Box(Modifier.weight(1f)) { PageContent(app) }
-        Column(Modifier.padding(horizontal = 12.dp).padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    // The bar floats over the page; pages pad their lists by its height (LocalBarPad).
+    var barH by remember { mutableStateOf(0.dp) }
+    val d = LocalDensity.current
+    // Liquid Glass: the page is recorded as it draws, so the bar can show it bent.
+    val bd = if (LocalSkin.current.wall == 2) androidx.compose.ui.graphics.rememberGraphicsLayer().let { remember(it) { Backdrop(it) } } else null
+    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars)) {
+        Box(
+            Modifier.fillMaxSize().then(
+                if (bd == null) Modifier
+                else Modifier.onGloballyPositioned { bd.origin = it.positionInRoot() }
+                    .drawWithContent { bd.layer.record { this@drawWithContent.drawContent() }; drawLayer(bd.layer) },
+            ),
+        ) { CompositionLocalProvider(LocalBarPad provides barH) { PageContent(app) } }
+        CompositionLocalProvider(LocalBackdrop provides bd) { Column(
+            Modifier.align(Alignment.BottomCenter).onSizeChanged { barH = with(d) { it.height.toDp() } }.padding(horizontal = 12.dp).padding(bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             if (st.current != null) MiniPlayer(app)
             TabBar(app)
-        }
+        } }
     }
 }
 
@@ -168,7 +188,7 @@ private fun MiniPlayer(app: AppCtx) {
     val st by app.engine.state.collectAsState()
     val t = st.current ?: return
     // As in the mockup: a white tile, lime play button, plain Next, and a thin progress line under the text.
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(p.tile).clickable { app.nav.nowPlaying = true }) {
+    Column(Modifier.fillMaxWidth().edge(Rnd(20.dp)).clip(Rnd(20.dp)).background(p.tile).clickable { app.nav.nowPlaying = true }) {
         Row(Modifier.padding(start = 8.dp, end = 4.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Cover(t, Modifier.size(44.dp), 10.dp)
             Spacer(Modifier.width(12.dp))
@@ -181,7 +201,7 @@ private fun MiniPlayer(app: AppCtx) {
             IconBtn(Ic.next) { app.engine.next() }
         }
         val frac = if (st.durationMs > 0) (st.positionMs.toFloat() / st.durationMs).coerceIn(0f, 1f) else 0f
-        Box(Modifier.padding(start = 64.dp, end = 16.dp, bottom = 6.dp).fillMaxWidth().height(3.dp).clip(RoundedCornerShape(3.dp)).background(p.line)) {
+        Box(Modifier.padding(start = 64.dp, end = 16.dp, bottom = 6.dp).fillMaxWidth().height(3.dp).clip(Rnd(3.dp)).background(p.line)) {
             Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(p.ink))
         }
     }
@@ -190,7 +210,8 @@ private fun MiniPlayer(app: AppCtx) {
 @Composable
 private fun TabBar(app: AppCtx) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color(0xFF111111)).padding(6.dp),
+        // Bento's bar stays black in both modes; other skins use their dark tile.
+        Modifier.fillMaxWidth().edge(Rnd(22.dp)).clip(Rnd(22.dp)).background(if (LocalSkin.current === SKINS[0]) Color(0xFF111111) else if (LocalSkin.current.wall > 0) LocalPal.current.tile else LocalPal.current.block).padding(6.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Tab(Ic.home, "Home", app.nav.root == Page.Home || app.nav.root == Page.Settings) { app.nav.go(Page.Home) }
@@ -203,9 +224,9 @@ private fun TabBar(app: AppCtx) {
 @Composable
 private fun androidx.compose.foundation.layout.RowScope.Tab(v: ImageVector, label: String, on: Boolean, onClick: () -> Unit) {
     // Black bar, icon over label on every tab; the open tab is a lime pill.
-    val fg = if (on) OnLime else Color(0xFF8C8C94)
+    val fg = if (on) OnLime else if (LocalSkin.current === SKINS[0]) Color(0xFF8C8C94) else if (LocalSkin.current.wall > 0) LocalPal.current.sub else LocalPal.current.onBlock.copy(alpha = 0.7f)
     Column(
-        Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(if (on) Lime else Color.Transparent)
+        Modifier.weight(1f).clip(Rnd(14.dp)).background(if (on) Lime else Color.Transparent)
             .clickable(onClick = onClick).padding(vertical = 7.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -247,7 +268,7 @@ private fun Sidebar(app: AppCtx) {
 private fun SideItem(v: ImageVector, label: String, on: Boolean, onClick: () -> Unit) {
     val p = LocalPal.current
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (on) Lime else p.tray)
+        Modifier.fillMaxWidth().clip(Rnd(14.dp)).background(if (on) Lime else p.tray)
             .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -263,7 +284,7 @@ private fun PlayerBar(app: AppCtx) {
     val st by app.engine.state.collectAsState()
     val t = st.current
     Row(
-        Modifier.fillMaxWidth().padding(12.dp).clip(RoundedCornerShape(20.dp)).background(p.tile).padding(10.dp),
+        Modifier.fillMaxWidth().padding(12.dp).edge(Rnd(20.dp)).clip(Rnd(20.dp)).background(p.tile).padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // On Windows the bar is the player, so the cover opens nothing.
@@ -301,7 +322,7 @@ private fun PlayerBar(app: AppCtx) {
 private fun LyricsPanel(app: AppCtx) {
     val p = LocalPal.current
     val st by app.engine.state.collectAsState()
-    Column(Modifier.width(380.dp).fillMaxHeight().padding(top = 16.dp, end = 12.dp).clip(RoundedCornerShape(20.dp)).background(p.tile)) {
+    Column(Modifier.width(380.dp).fillMaxHeight().padding(top = 16.dp, end = 12.dp).edge(Rnd(20.dp)).clip(Rnd(20.dp)).background(p.tile)) {
         Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 6.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Txt("Lyrics", 18, FontWeight.ExtraBold)
@@ -320,7 +341,7 @@ private fun LyricsPanel(app: AppCtx) {
 private fun QueuePanel(app: AppCtx) {
     val p = LocalPal.current
     val st by app.engine.state.collectAsState()
-    Column(Modifier.width(380.dp).fillMaxHeight().padding(top = 16.dp, end = 12.dp).clip(RoundedCornerShape(20.dp)).background(p.tile)) {
+    Column(Modifier.width(380.dp).fillMaxHeight().padding(top = 16.dp, end = 12.dp).edge(Rnd(20.dp)).clip(Rnd(20.dp)).background(p.tile)) {
         Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 6.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Txt("Queue", 18, FontWeight.ExtraBold)
@@ -343,7 +364,7 @@ private fun QueuePanel(app: AppCtx) {
 /** A small square of the album art; the controls show while the mouse is over it, or when paused. */
 @Composable
 fun MiniPlayer(platform: Platform, engine: Engine, library: Library, nav: Nav) {
-    MynaTheme(library.prefs.theme.v) {
+    MynaTheme(library.prefs.theme.v, library.prefs.skin.v) {
         CompositionLocalProvider(LocalArt provides library.art) {
             val st by engine.state.collectAsState()
             val t = st.current
@@ -366,7 +387,7 @@ fun MiniPlayer(platform: Platform, engine: Engine, library: Library, nav: Nav) {
                                 IconBtn(Ic.next, Color.White) { engine.next() }
                             }
                             val frac = if (st.durationMs > 0) (st.positionMs.toFloat() / st.durationMs).coerceIn(0f, 1f) else 0f
-                            Box(Modifier.padding(top = 10.dp).fillMaxWidth().height(3.dp).clip(RoundedCornerShape(3.dp)).background(Color.White.copy(alpha = 0.25f))) {
+                            Box(Modifier.padding(top = 10.dp).fillMaxWidth().height(3.dp).clip(Rnd(3.dp)).background(Color.White.copy(alpha = 0.25f))) {
                                 Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(Lime))
                             }
                         }
