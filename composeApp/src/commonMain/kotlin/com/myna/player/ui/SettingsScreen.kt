@@ -34,6 +34,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -100,6 +109,7 @@ fun SettingsScreen(app: AppCtx) {
                 { HubRow(Ic.image, "Appearance", "${SKINS.getOrElse(pr.skin.v) { SKINS[0] }.name} · ${THEMES[pr.theme.v]}", go(1)) },
                 { HubRow(Ic.moon, "Sleep timer", sleepLabel(st.sleepLeftMs, st.sleepEndOfSong, st.sleepEndOfAlbum) ?: "Fade 30 s", go(3)) },
                 { HubRow(Ic.compass, "Region", REGIONS.first { it.first == pr.region }.second, go(7)) },
+                { HubRow(Ic.plus, "Add-ons", app.platform.online?.addons?.collectAsState()?.value?.size?.let { if (it == 0) "None" else "$it" } ?: "None", go(8)) },
                 { HubRow(Ic.heart, "Liked songs", "${app.library.likes.tracks.size}") { app.nav.push(Page.ListP("liked")) } },
             )
         }
@@ -158,7 +168,7 @@ private fun HubRow(icon: ImageVector, name: String, value: String, onClick: () -
 
 @Composable
 fun SettingsPage(app: AppCtx, which: Int) {
-    val title = listOf("Playback", "Appearance", "Library", "Sleep timer", "Your stats", "About", "Sound", "Region")[which]
+    val title = listOf("Playback", "Appearance", "Library", "Sleep timer", "Your stats", "About", "Sound", "Region", "Add-ons")[which]
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PAD, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { Header(title, null, app, back = true) }
         when (which) {
@@ -169,6 +179,7 @@ fun SettingsPage(app: AppCtx, which: Int) {
             4 -> stats(app)
             6 -> sound(app)
             7 -> regionSet(app)
+            8 -> addonsSet(app)
             else -> about(app)
         }
     }
@@ -227,6 +238,69 @@ private fun LazyListScope.sound(app: AppCtx) {
                 Ico(Ic.chev, 18.dp, p.onBlock)
             }
         }
+    }
+}
+
+private fun LazyListScope.addonsSet(app: AppCtx) {
+    val online = app.platform.online ?: return
+    item {
+        Txt(
+            "Add-ons are servers MYNA asks for each online song before YouTube, the same kind BitChord uses. MYNA comes with none: only add ones you have the right to use.",
+            13, FontWeight.SemiBold, LocalPal.current.sub, lines = 4, modifier = Modifier.padding(horizontal = 4.dp),
+        )
+    }
+    item { AddonList(online) }
+}
+
+@Composable
+private fun AddonList(online: com.myna.player.Online) {
+    val p = LocalPal.current
+    val list by online.addons.collectAsState()
+    var url by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (list.isNotEmpty()) Group(*list.mapIndexed { i, a ->
+            @Composable {
+                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Txt("${i + 1}. ${a.name}", 15, FontWeight.Bold)
+                        Txt(a.url, 12, FontWeight.SemiBold, p.sub)
+                    }
+                    Box(
+                        Modifier.size(44.dp).clip(CircleShape).clickable { online.removeAddon(a.url) }.semantics { contentDescription = "Remove ${a.name}" },
+                        contentAlignment = Alignment.Center,
+                    ) { Ico(Ic.x, 18.dp, p.sub) }
+                }
+            }
+        }.toTypedArray())
+        Group({
+            Column(Modifier.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Txt("Add an add-on", 15, FontWeight.Bold)
+                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(p.tray).padding(14.dp)) {
+                    if (url.isEmpty()) Txt("https://… (or its manifest.json)", 15, FontWeight.SemiBold, p.sub)
+                    BasicTextField(
+                        url, { url = it; problem = null }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                        textStyle = TextStyle(color = p.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold), cursorBrush = SolidColor(p.ink),
+                    )
+                }
+                problem?.let { Txt(it, 13, FontWeight.SemiBold, Color(0xFFE5484D), lines = 3) }
+                val ready = url.isNotBlank() && !busy
+                Box(
+                    Modifier.fillMaxWidth().height(48.dp).clip(CircleShape).background(if (ready) Lime else p.tray)
+                        .clickable(enabled = ready) {
+                            busy = true
+                            scope.launch {
+                                problem = online.addAddon(url)
+                                if (problem == null) url = ""
+                                busy = false
+                            }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) { Txt(if (busy) "Checking…" else "Add", 15, FontWeight.ExtraBold, if (ready) OnLime else p.sub) }
+            }
+        })
     }
 }
 

@@ -49,7 +49,18 @@ interface Online {
     suspend fun albumOf(t: Track): OnlineAlbum? = null
     /** Starts finding the stream early, so the crossfade into this song isn't late. */
     fun prefetch(t: Track) {}
+    /** Called before an online song opens, so add-ons can be asked for it by name. */
+    fun opening(t: Track) {}
+
+    /** Add-ons the user added, asked for each song (in order) before YouTube. */
+    val addons: StateFlow<List<Addon>> get() = MutableStateFlow(emptyList())
+    /** Checks that [url] answers like an add-on and adds it. Returns the problem to show, or null. */
+    suspend fun addAddon(url: String): String? = "Add-ons don't work here"
+    fun removeAddon(url: String) {}
 }
+
+/** A BitChord-style add-on: a server that streams songs. [url] is its root address. */
+data class Addon(val url: String, val name: String)
 
 /** The same song wherever it comes from: its name without "(…)" or "feat. …", and its first artist. */
 val Track.songKey: String get() {
@@ -188,10 +199,11 @@ class Discover(private val platform: Platform, private val library: Library, pri
             Triple(l, n, sorted)
         }
         // Per service: the region's own charts first, then the playlists with most of your artists; three each.
+        // The global charts always come too.
         val local = compareByDescending<Triple<OnlineList, Int, List<Track>>> { it.first.region.isNotEmpty() }.thenByDescending { it.second }
         val listShelves = scored.groupBy { it.first.source }.values.flatMap { group ->
             group.sortedWith(local).take(3)
-        }.sortedWith(local).map { (l, n, ts) ->
+        }.sortedWith(local).plus(scored.filter { "Global" in it.first.name }).distinctBy { it.first.ref }.map { (l, n, ts) ->
             Shelf(l.name, l.source, if (n == 1) "1 song by an artist you play" else if (n > 0) "$n songs by artists you play" else "Popular right now", ts)
         }
 

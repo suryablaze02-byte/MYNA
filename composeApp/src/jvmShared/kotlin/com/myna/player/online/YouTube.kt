@@ -69,6 +69,9 @@ object SongLinks {
     const val MATCH = "myna-match://song"
     private val matched = ConcurrentHashMap<String, String>()
 
+    /** The video for [uri] if it is a YouTube link or was already looked up; never searches. */
+    fun knownVideoId(uri: String): String? = YouTubeLinks.videoId(uri) ?: matched[uri]
+
     /** The YouTube video for a song's uri, looking a Spotify / Apple Music song up once. Blocking. */
     fun videoIdFor(uri: String): String? {
         YouTubeLinks.videoId(uri)?.let { return it }
@@ -137,6 +140,9 @@ object YouTubeStreams {
     fun forgetUrl(url: String) {
         recent.entries.removeAll { it.value.first.url == url }
     }
+
+    /** The stream's size once it has been found, for the bitrate on Now Playing. */
+    fun lengthOf(videoId: String): Long? = cached(videoId)?.contentLength
 
     private fun cached(videoId: String) =
         recent[videoId]?.takeIf { System.currentTimeMillis() - it.second < TTL_MS }?.first

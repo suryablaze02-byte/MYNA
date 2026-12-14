@@ -147,7 +147,7 @@ class AndroidPlatform(private val ctx: Context) : Platform {
 
     override fun getStr(key: String, def: String) = prefs.getString(key, def) ?: def
     override fun putStr(key: String, value: String) = prefs.edit().putString(key, value).apply()
-    override val online: Online = WebOnline()
+    override val online: Online = WebOnline(this)
     override val updater: AndroidUpdates by lazy { AndroidUpdates(ctx) }
     override val offline by lazy { com.myna.player.online.FileOffline(java.io.File(ctx.filesDir, "saved")) }
     override fun nowMs() = System.currentTimeMillis()
@@ -172,7 +172,7 @@ private fun youTubeArt(videoId: String): android.graphics.Bitmap? {
 }
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-class ExoDeck(ctx: Context, private val sound: AndroidSound) : Deck {
+class ExoDeck(private val ctx: Context, private val sound: AndroidSound) : Deck {
     private val p = ExoPlayer.Builder(ctx, object : androidx.media3.exoplayer.DefaultRenderersFactory(ctx) {
         // MYNA's sound spaces run inside the player, so they work on every phone and speaker.
         override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean) =
@@ -191,7 +191,19 @@ class ExoDeck(ctx: Context, private val sound: AndroidSound) : Deck {
         sound.attach(this)
     }
 
+    private var uri = ""
+    private var size = -1L
+    override val quality: String get() {
+        val f = p.audioFormat ?: return ""
+        if (size < 0) size = if (uri.startsWith("content:")) runCatching {
+            ctx.contentResolver.openAssetFileDescriptor(Uri.parse(uri), "r")?.use { it.length }
+        }.getOrNull() ?: 0 else com.myna.player.online.Quality.bytes(uri)
+        val bits = when (f.pcmEncoding) { C.ENCODING_PCM_16BIT -> 16; C.ENCODING_PCM_24BIT -> 24; C.ENCODING_PCM_32BIT, C.ENCODING_PCM_FLOAT -> 32; else -> 0 }
+        return com.myna.player.online.Quality.label(f.sampleMimeType, f.sampleRate, bits, f.averageBitrate.coerceAtLeast(0), size, durationMs)
+    }
+
     override fun load(uri: String, startMs: Long) {
+        this.uri = uri; size = -1
         p.setMediaItem(MediaItem.fromUri(uri), startMs)
         p.prepare()
     }

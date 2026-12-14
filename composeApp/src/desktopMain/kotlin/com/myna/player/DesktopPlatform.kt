@@ -113,7 +113,7 @@ class DesktopPlatform : Platform {
 
     override suspend fun lyrics(title: String, artist: String, durationSec: Long) =
         withContext(Dispatchers.IO) { WebOnline.lyrics(title, artist, durationSec) }
-    override val online: Online = WebOnline()
+    override val online: Online = WebOnline(this)
     override val offline by lazy { com.myna.player.online.FileOffline(File(home, "saved")) }
     override fun clock(ms: Long): String = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(ms))
     override fun hour() = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)

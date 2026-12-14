@@ -20,7 +20,7 @@ private val REFUSED = setOf(403, 404, 410)
 
 /**
  * What decks load songs through: files and content uris as before; YouTube watch links and
- * `myna-match:` songs (Spotify / Apple Music, looked up on YouTube) resolved when the deck opens them.
+ * `myna-match:` songs (Spotify / Apple Music) resolved when the deck opens them, from an add-on or YouTube.
  */
 @UnstableApi
 object OnlineMedia {
@@ -28,17 +28,12 @@ object OnlineMedia {
         val http = DefaultHttpDataSource.Factory().setConnectTimeoutMs(10_000).setReadTimeoutMs(15_000)
         val resolving = ResolvingDataSource.Factory(ChunkedDataSource.Factory(http)) { spec ->
             // Runs on the loader thread, where blocking is fine.
-            val videoId = videoIdFor(spec.uri.toString()) ?: return@Factory spec
-            val stream = YouTubeStreams.resolve(videoId)
+            val stream = Streams.resolve(spec.uri.toString()) ?: return@Factory spec
             spec.buildUpon().setUri(Uri.parse(stream.url))
                 .setHttpRequestHeaders(spec.httpRequestHeaders + stream.headers).build()
         }
         return DefaultDataSource.Factory(context, resolving)
     }
-
-    fun videoIdFor(uri: String): String? = SongLinks.videoIdFor(uri)
-
-    const val MATCH = SongLinks.MATCH
 }
 
 /** Reads a googlevideo URL as consecutive ranges while looking like one stream to the player. */

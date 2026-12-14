@@ -1,7 +1,6 @@
 package com.myna.player
 
-import com.myna.player.online.SongLinks
-import com.myna.player.online.YouTubeStreams
+import com.myna.player.online.Streams
 import org.bytedeco.ffmpeg.global.avutil
 import org.bytedeco.javacv.FFmpegFrameGrabber
 import java.nio.ByteBuffer
@@ -32,6 +31,7 @@ class FfDeck(private val space: Space, private val master: () -> Float) : Deck {
     override val durationMs get() = song?.duration ?: -1
     // A song that can't play (offline, not on YouTube) counts as ended, so the queue moves on.
     override val ended get() = song?.ended ?: false
+    override val quality get() = song?.quality.orEmpty()
     override fun release() { song?.finish(); song = null }
 
     private inner class Song(private val uri: String, startMs: Long) : Thread("MYNA deck") {
@@ -40,6 +40,7 @@ class FfDeck(private val space: Space, private val master: () -> Float) : Deck {
         @Volatile var position = startMs
         @Volatile var duration = -1L
         @Volatile var ended = false
+        @Volatile var quality = ""
         @Volatile private var done = false
 
         init { isDaemon = true }
@@ -53,6 +54,12 @@ class FfDeck(private val space: Space, private val master: () -> Float) : Deck {
                 g = open()
                 g.start()
                 g.lengthInTime.takeIf { it > 0 }?.let { duration = it / 1000 }
+                // The source's own rate and depth: the grabber's sampleRate is what it resamples to.
+                quality = runCatching {
+                    val par = g.formatContext.streams(g.audioStream).codecpar()
+                    com.myna.player.online.Quality.label(g.audioCodecName, par.sample_rate(), par.bits_per_raw_sample(),
+                        par.bit_rate().toInt(), com.myna.player.online.Quality.bytes(uri), duration)
+                }.getOrDefault("")
                 val fmt = AudioFormat(RATE.toFloat(), 16, 2, true, false)
                 // A quarter of a second of buffer: pause and seek answer quickly.
                 line = AudioSystem.getSourceDataLine(fmt).apply { open(fmt, RATE) }
@@ -101,9 +108,8 @@ class FfDeck(private val space: Space, private val master: () -> Float) : Deck {
         }
 
         private fun open(): FFmpegFrameGrabber {
-            val video = SongLinks.videoIdFor(uri)
-            val g = if (video == null) FFmpegFrameGrabber(uri) else {
-                val s = YouTubeStreams.resolve(video)
+            val s = Streams.resolve(uri)
+            val g = if (s == null) FFmpegFrameGrabber(uri) else {
                 FFmpegFrameGrabber(s.url).apply {
                     s.headers.forEach { (k, v) -> if (k.equals("User-Agent", true)) setOption("user_agent", v) }
                     val rest = s.headers.filterKeys { !it.equals("User-Agent", true) }

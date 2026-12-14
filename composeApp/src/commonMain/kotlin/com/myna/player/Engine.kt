@@ -25,6 +25,8 @@ interface Deck {
     /** -1 when not known yet. */
     val durationMs: Long
     val ended: Boolean
+    /** What is playing, e.g. "AAC · 44.1 kHz · 128 kbps"; "" until known. */
+    val quality: String get() = ""
     fun release()
 }
 
@@ -48,6 +50,7 @@ data class PlayerState(
     val sleepEndOfAlbum: Boolean = false,
     /** Where the queue came from ("Liked songs", a playlist), shown on Now Playing. */
     val from: String = "",
+    val quality: String = "",
 ) {
     val current: Track? get() = queue.getOrNull(index)
 }
@@ -184,6 +187,7 @@ class Engine(private val platform: Platform, scope: CoroutineScope, private val 
     // ---------------------------------------------------------------- internals
 
     private fun open(t: Track, vol: Float): Deck = platform.newDeck().apply {
+        if (t.online) platform.online?.opening(t)
         load(platform.offline?.fileFor(t) ?: t.uri, 0)
         volume = vol
         play()
@@ -289,7 +293,7 @@ class Engine(private val platform: Platform, scope: CoroutineScope, private val 
                 return
             }
         }
-        _state.update { it.copy(positionMs = pos, durationMs = dur, fading = nxt != null) }
+        _state.update { it.copy(positionMs = pos, durationMs = dur, fading = nxt != null, quality = cur?.quality.orEmpty()) }
     }
 
     companion object {

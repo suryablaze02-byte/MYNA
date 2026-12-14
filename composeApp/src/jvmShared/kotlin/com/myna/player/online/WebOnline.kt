@@ -1,5 +1,6 @@
 package com.myna.player.online
 
+import com.myna.player.Addon
 import com.myna.player.Online
 import com.myna.player.OnlineAlbum
 import com.myna.player.OnlineArtist
@@ -16,7 +17,38 @@ import java.net.URL
 import java.util.concurrent.Executors
 
 /** Online music for the JVM apps (Android and Windows): iTunes, Deezer and YouTube. */
-class WebOnline : Online {
+class WebOnline(private val store: com.myna.player.Platform? = null) : Online {
+    private val addonFlow by lazy {
+        // Saved as one "url<TAB>name" line per add-on.
+        val saved = store?.getStr("addons", "").orEmpty().lines().filter { '\t' in it }
+            .map { Addon(it.substringBefore('\t'), it.substringAfter('\t')) }
+        Addons.list = saved
+        kotlinx.coroutines.flow.MutableStateFlow(saved)
+    }
+    override val addons: kotlinx.coroutines.flow.StateFlow<List<Addon>> get() = addonFlow
+
+    private fun saveAddons(l: List<Addon>) {
+        Addons.list = l
+        addonFlow.value = l
+        store?.putStr("addons", l.joinToString("\n") { "${it.url}\t${it.name}" })
+    }
+
+    override suspend fun addAddon(url: String): String? = withContext(Dispatchers.IO) {
+        val root = Addons.root(url)
+        if (!root.startsWith("http://") && !root.startsWith("https://")) return@withContext "Enter the add-on's address, starting with https://"
+        if (addonFlow.value.any { it.url == root }) return@withContext "Already added"
+        val name = runCatching { Addons.manifest(root) }.getOrElse { return@withContext "Not an add-on: ${it.message}" }
+        saveAddons(addonFlow.value + Addon(root, name))
+        null
+    }
+
+    override fun removeAddon(url: String) = saveAddons(addonFlow.value.filter { it.url != url })
+
+    override fun opening(t: Track) {
+        addonFlow
+        Addons.remember(t)
+    }
+
     override val problem: String?
         get() = if (YouTubeStreams.supported()) null else "Online music needs Android 13 or newer"
 
@@ -124,7 +156,8 @@ class WebOnline : Online {
     }
 
     override fun prefetch(t: Track) {
-        pool.execute { runCatching { SongLinks.videoIdFor(t.uri)?.let(YouTubeStreams::resolve) } }
+        opening(t)
+        pool.execute { runCatching { Streams.resolve(t.uri) } }
     }
 
     companion object {

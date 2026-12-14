@@ -299,7 +299,6 @@ fun SeekTile(app: AppCtx, label: String? = null) {
     val v = drag ?: (st.positionMs.toFloat() / dur).coerceIn(0f, 1f)
     val next = st.queue.getOrNull(st.index + 1)
     val fades = st.crossfadeSec > 0 && next != null
-    val link = if (p.dark) Lime else Color(0xFF5B7F00)
     Tile(Modifier.fillMaxWidth(), pad = 8.dp) {
         BoxWithConstraints(
             Modifier.fillMaxWidth().height(20.dp)
@@ -322,12 +321,7 @@ fun SeekTile(app: AppCtx, label: String? = null) {
         Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             Txt(fmtTime((v * dur).toLong()), 11, FontWeight.Bold, p.sub)
             Box(Modifier.weight(1f).padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
-                val mid = label ?: when {
-                    st.fading -> "Crossfading…"
-                    fades -> "${st.crossfadeSec} s fade → ${next!!.title}"
-                    else -> ""
-                }
-                Txt(mid, 11, FontWeight.Bold, if (label != null) p.sub else link)
+                Txt(label ?: st.quality, 11, FontWeight.Bold, p.sub)
             }
             Txt(fmtTime(st.durationMs), 11, FontWeight.Bold, p.sub)
         }
