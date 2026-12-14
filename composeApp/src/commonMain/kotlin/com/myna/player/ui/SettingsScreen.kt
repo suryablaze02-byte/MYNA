@@ -54,7 +54,7 @@ import com.myna.player.Prefs
 import com.myna.player.fmtTime
 import kotlin.math.roundToInt
 
-private const val VERSION = "1.4.0"
+private const val VERSION = "1.5.0"
 private val AppCtx.version get() = platform.updater?.version ?: VERSION
 private val THEMES = listOf("System", "Light", "Dark")
 private val ANIM = listOf("On", "Wi-Fi only", "Off")
