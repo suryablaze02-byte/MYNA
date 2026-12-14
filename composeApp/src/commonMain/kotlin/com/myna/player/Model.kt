@@ -112,6 +112,21 @@ interface Platform {
     fun clock(ms: Long): String = ""
     /** A setup problem to show in the app, or null. */
     val problem: String? get() = null
+    /** Online songs saved on this device to play without internet, or null where saving isn't possible. */
+    val offline: Offline? get() = null
+}
+
+/** Online songs saved as files on the device. */
+interface Offline {
+    /** Ids of the saved songs. */
+    val saved: StateFlow<Set<String>>
+    /** Songs being saved (waiting or downloading), by id: how far along, 0..1. */
+    val progress: StateFlow<Map<String, Float>>
+    /** The saved file to play instead of the stream, or null. */
+    fun fileFor(t: Track): String?
+    /** Saves the online ones of [ts], one at a time. */
+    fun save(ts: List<Track>)
+    fun remove(ts: List<Track>)
 }
 
 /** A speaker or headphones. [kind]: 0 this phone, 1 Bluetooth, 2 wired, 3 USB. */

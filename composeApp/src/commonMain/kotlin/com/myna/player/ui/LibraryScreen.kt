@@ -429,7 +429,7 @@ private fun MynaDialog(
 // ---------------------------------------------------------------- pages
 
 @Composable
-private fun PageHdr(app: AppCtx, right: @Composable () -> Unit = {}) {
+internal fun PageHdr(app: AppCtx, right: @Composable () -> Unit = {}) {
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         HdrBtn(Ic.back) { app.nav.back() }
         Spacer(Modifier.weight(1f))
@@ -449,7 +449,7 @@ internal fun AlbumCard(cover: Track, title: String, sub: String, width: Dp? = nu
 }
 
 @Composable
-private fun PlayShuffle(app: AppCtx, list: List<Track>, from: String) {
+internal fun PlayShuffle(app: AppCtx, list: List<Track>, from: String) {
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         ActionTile(Ic.play, "Play", true) { if (list.isNotEmpty()) app.engine.play(list, 0, from = from) }
         ActionTile(Ic.shuffle, "Shuffle", false) { if (list.isNotEmpty()) app.engine.play(list, list.indices.random(), shuffle = true, from = from) }
@@ -535,7 +535,15 @@ fun AlbumScreen(app: AppCtx, key: String) {
     val info = listOfNotNull(a.artist, if (year > 0) "$year" else null, plural(a.tracks.size, "song"), fmtTotal(a.tracks.sumOf { it.durationMs })).joinToString(" · ")
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PAD, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item { PageHdr(app) { MoreBtn(listOf("Go to artist" to { app.nav.push(Page.ArtistP(a.artist)) }), tile = true) } }
-        item { AlbumHead(app, a.tracks.first(), a.title, info) { PlayShuffle(app, a.tracks, a.title) } }
+        item {
+            AlbumHead(app, a.tracks.first(), a.title, info) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    PlayShuffle(app, a.tracks, a.title)
+                    // Albums of online songs in the library can be saved for offline too.
+                    if (a.tracks.any { it.online }) Row { SaveTile(app, a.tracks, 50.dp, 16.dp, label = true) }
+                }
+            }
+        }
         itemsIndexed(a.tracks, key = { _, t -> t.id }) { i, t ->
             SongRow(t, st.current?.id == t.id, number = t.trackNo) { app.engine.play(a.tracks, i, from = a.title) }
         }
@@ -632,10 +640,12 @@ fun OnlineAlbumScreen(app: AppCtx, a: OnlineAlbum) {
                     else -> {
                         // Add to library saves every song; they then show under Albums in the library.
                         val added = list.all { app.library.saved.has(it) }
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            ActionTile(Ic.play, "Play", true) { app.engine.play(list, 0, from = a.title) }
-                            ActionTile(Ic.shuffle, "Shuffle", false) { app.engine.play(list, list.indices.random(), shuffle = true, from = a.title) }
-                            ActionTile(if (added) Ic.check else Ic.plus, if (added) "Added" else "Add", false) { app.library.setSaved(list, !added) }
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            PlayShuffle(app, list, a.title)
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                ActionTile(if (added) Ic.check else Ic.plus, if (added) "Added" else "Add", false) { app.library.setSaved(list, !added) }
+                                SaveTile(app, list, 50.dp, 16.dp, label = true)
+                            }
                         }
                     }
                 }

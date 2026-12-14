@@ -59,12 +59,14 @@ android {
         applicationId = "com.myna.player"
         minSdk = 26
         targetSdk = 34
-        versionCode = 5
-        versionName = "1.3.0"
+        versionCode = 6
+        versionName = "1.4.0"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        // NewPipe calls URLEncoder.encode(String, Charset), which Android only has from 13; desugaring backports it.
+        isCoreLibraryDesugaringEnabled = true
     }
     buildTypes {
         release {
@@ -81,13 +83,17 @@ android {
     }
 }
 
+dependencies {
+    "coreLibraryDesugaring"("com.android.tools:desugar_jdk_libs_nio:2.1.2")
+}
+
 compose.desktop {
     application {
         mainClass = "com.myna.player.MainKt"
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe)
             packageName = "MYNA"
-            packageVersion = "1.3.0"
+            packageVersion = "1.4.0"
             description = "MYNA music player"
             vendor = "Surya"
             modules("java.net.http", "java.sql", "jdk.crypto.ec", "java.naming")

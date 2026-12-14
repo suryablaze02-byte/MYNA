@@ -217,11 +217,10 @@ private fun NpTiles(app: AppCtx, t: Track) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             CtlTile(Ic.shuffle, st.shuffle) { app.engine.toggleShuffle() }
             CtlTile(Ic.prev, false) { app.engine.prev() }
-            CtlTile(Ic.stop, false) { app.engine.stop() }
             CtlTile(Ic.next, false) { app.engine.next() }
             CtlTile(Ic.repeat, st.repeat != Repeat.Off, if (st.repeat == Repeat.One) "1" else null) { app.engine.cycleRepeat() }
         }
-        PauseTile(app)
+        PlayRow(app)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SmallTile(Ic.lyr, "Lyrics") { app.nav.npPage = 1 }
             SmallTile(Ic.queue, "Queue") { app.nav.npPage = 2 }
@@ -258,15 +257,30 @@ private fun RowScope.SmallTile(v: ImageVector, label: String, on: Boolean = fals
     }
 }
 
+/** Stop (a quarter), Pause (half) and Save for offline (a quarter). */
+@Composable
+fun PlayRow(app: AppCtx) {
+    val p = LocalPal.current
+    val st by app.engine.state.collectAsState()
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(
+            Modifier.weight(1f).height(60.dp).edge(Rnd(20.dp)).clip(Rnd(20.dp)).background(p.tile).clickable { app.engine.stop() },
+            contentAlignment = Alignment.Center,
+        ) { Ico(Ic.stop, 22.dp, p.ink) }
+        PauseTile(app, Modifier.weight(2f))
+        SaveTile(app, listOfNotNull(st.current), 60.dp, 20.dp, label = false)
+    }
+}
+
 /** The big Pause / Play tile: black with a lime label (lime with black in dark mode). */
 @Composable
-fun PauseTile(app: AppCtx) {
+fun PauseTile(app: AppCtx, modifier: Modifier = Modifier.fillMaxWidth()) {
     val p = LocalPal.current
     val st by app.engine.state.collectAsState()
     val bg = if (p.dark) Lime else Ink
     val fg = if (p.dark) OnLime else Lime
     Row(
-        Modifier.fillMaxWidth().height(60.dp).edge(Rnd(20.dp)).clip(Rnd(20.dp)).background(bg).clickable { app.engine.toggle() },
+        modifier.height(60.dp).edge(Rnd(20.dp)).clip(Rnd(20.dp)).background(bg).clickable { app.engine.toggle() },
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
         Ico(if (st.playing) Ic.pause else Ic.play, 26.dp, fg)
@@ -350,7 +364,7 @@ private fun LyricsView(app: AppCtx, t: Track) {
         LyricsBox(app, lyr, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 14.dp))
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SeekTile(app, label = when { lyr?.synced == true -> "Synced lyrics"; lyr?.lines?.isNotEmpty() == true -> "Lyrics"; else -> "" })
-            PauseTile(app)
+            PlayRow(app)
         }
     }
 }
@@ -647,8 +661,9 @@ fun Transport(app: AppCtx, small: Boolean) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (small) 6.dp else 14.dp)) {
         Toggle(Ic.shuffle, st.shuffle) { app.engine.toggleShuffle() }
         IconBtn(Ic.prev) { app.engine.prev() }
-        RoundBtn(if (st.playing) Ic.pause else Ic.play, big, Lime, OnLime) { app.engine.toggle() }
         IconBtn(Ic.stop) { app.engine.stop() }
+        RoundBtn(if (st.playing) Ic.pause else Ic.play, big, Lime, OnLime) { app.engine.toggle() }
+        SaveIconBtn(app, st.current)
         IconBtn(Ic.next) { app.engine.next() }
         Box {
             Toggle(Ic.repeat, st.repeat != Repeat.Off) { app.engine.cycleRepeat() }

@@ -184,7 +184,7 @@ class Engine(private val platform: Platform, scope: CoroutineScope, private val 
     // ---------------------------------------------------------------- internals
 
     private fun open(t: Track, vol: Float): Deck = platform.newDeck().apply {
-        load(t.uri, 0)
+        load(platform.offline?.fileFor(t) ?: t.uri, 0)
         volume = vol
         play()
     }

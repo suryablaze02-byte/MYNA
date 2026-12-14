@@ -99,7 +99,7 @@ object YouTubeStreams {
     private val recent = ConcurrentHashMap<String, Pair<ResolvedStream, Long>>()
     private val init by lazy { NewPipe.init(NewPipeDownloader(), Localization.DEFAULT) }
 
-    /** NewPipe 0.26 needs Android 13 (it uses URLEncoder.encode(String, Charset)); Android sets this. */
+    /** Off switch for a platform NewPipe can't run on. Android 8+ works since desugaring backports URLEncoder/URLDecoder(Charset). */
     @Volatile var supported: () -> Boolean = { true }
 
     fun requireSupported() {

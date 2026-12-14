@@ -45,7 +45,8 @@ country's charts and hits. Tap ⋯ on any song to jump to its full album or its 
 
 #### Listening
 - **Home**: jump back in, your listening time this week, songs on repeat and recently played, laid out as Bento tiles.
-- **Discover**: *Your mix* and *Because you play…* shelves built from what you play, plus Spotify and Apple Music charts.
+- **Discover**: *Your mix* and *Because you play…* shelves built from what you play, plus Spotify and Apple Music charts. Tap a shelf's name to open it as a playlist.
+- **Save for offline**: Save next to Pause on Now Playing, and on album and playlist pages. The button fills green as the song downloads; tap Saved again to remove it.
 - **Region**: India, United States, United Kingdom, Canada, Australia or Global. Discover shows that region's Top 50 and hits, and album pages use its music store.
 - **Search**: songs, albums and artists. A film name such as *Kabir Singh* finds the film's soundtrack.
 - **Go to album**: from any song, opens its full album with every song on it, even for songs you stream.

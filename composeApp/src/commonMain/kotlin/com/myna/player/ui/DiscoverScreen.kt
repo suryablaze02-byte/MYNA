@@ -86,7 +86,7 @@ fun DiscoverScreen(app: AppCtx) {
             }
         }
         shelves.forEach { shelf ->
-            item(key = "h" + shelf.source + shelf.title) { ShelfHead(shelf) { app.engine.play(shelf.tracks, 0, from = shelf.title); app.nav.nowPlaying = true } }
+            item(key = "h" + shelf.source + shelf.title) { ShelfHead(shelf, { app.nav.push(Page.ShelfP(shelf.title)) }) { app.engine.play(shelf.tracks, 0, from = shelf.title); app.nav.nowPlaying = true } }
             item(key = "r" + shelf.source + shelf.title) {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     itemsIndexed(shelf.tracks.take(40), key = { i, t -> "$i" + t.id }) { i, t ->
@@ -99,13 +99,18 @@ fun DiscoverScreen(app: AppCtx) {
 }
 
 @Composable
-private fun ShelfHead(shelf: Shelf, onPlay: () -> Unit) {
+private fun ShelfHead(shelf: Shelf, onOpen: () -> Unit, onPlay: () -> Unit) {
     val p = LocalPal.current
     Row(Modifier.fillMaxWidth().padding(top = 10.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Txt(shelf.title, 18, FontWeight.ExtraBold)
-            Txt(shelf.why, 12, color = p.sub)
+        // Tapping the name opens the whole playlist.
+        Row(Modifier.weight(1f).clip(Rnd(12.dp)).clickable(onClick = onOpen), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f, fill = false)) {
+                Txt(shelf.title, 18, FontWeight.ExtraBold)
+                Txt(shelf.why, 12, color = p.sub)
+            }
+            Ico(Ic.chev, 20.dp, p.sub)
         }
+        Spacer(Modifier.width(8.dp))
         RoundBtn(Ic.play, 40.dp, Lime, OnLime, onClick = onPlay)
     }
 }
@@ -205,6 +210,43 @@ internal fun ListRow(l: OnlineList, onClick: () -> Unit) {
                 Txt(if (busy) "Loading…" else "Playlist", 12, color = p.sub)
             }
             Ico(Ic.play, 18.dp, p.ink)
+        }
+    }
+}
+
+/** A Discover shelf as a full playlist: every song, Play, Shuffle, Add and Save for offline. */
+@Composable
+fun ShelfScreen(app: AppCtx, title: String) {
+    val p = LocalPal.current
+    val shelves by app.library.discover.shelves.collectAsState()
+    val st by app.engine.state.collectAsState()
+    val shelf = shelves.firstOrNull { it.title == title }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PAD, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        item { PageHdr(app) }
+        if (shelf == null) {
+            item { Txt("This playlist isn't loaded. Refresh Discover.", 15, FontWeight.Bold, p.sub, lines = 2) }
+            return@LazyColumn
+        }
+        val list = shelf.tracks
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Tile(Modifier.fillMaxWidth(), pad = 16.dp) {
+                    Txt(shelf.source.uppercase(), 11, FontWeight.Bold, p.sub)
+                    Txt(shelf.title, 28, FontWeight.ExtraBold, lines = 2)
+                    Spacer(Modifier.height(2.dp))
+                    Txt("${shelf.why} · ${list.size} songs", 13, FontWeight.Bold, p.sub, lines = 2)
+                }
+                PlayShuffle(app, list, shelf.title)
+                val added = list.all { app.library.saved.has(it) }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ActionTile(if (added) Ic.check else Ic.plus, if (added) "Added" else "Add", false) { app.library.setSaved(list, !added) }
+                    SaveTile(app, list, 50.dp, 16.dp, label = true)
+                }
+            }
+        }
+        itemsIndexed(list, key = { i, t -> "$i" + t.id }) { i, t ->
+            val on = st.current?.id == t.id
+            SongRow(t, on, number = i + 1, cover = true, trail = { SongMenu(app, t, on) }) { app.engine.play(list, i, from = shelf.title) }
         }
     }
 }

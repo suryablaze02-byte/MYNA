@@ -71,6 +71,8 @@ sealed interface Page {
     data class OnlineAlbumP(val album: com.myna.player.OnlineAlbum) : Page
     /** A streamed song's album, looked up online when the page opens. */
     data class SongAlbumP(val track: com.myna.player.Track) : Page
+    /** A Discover shelf (a chart or mix) opened as a full playlist. */
+    data class ShelfP(val title: String) : Page
 }
 
 /** Screen stack plus the Now Playing sheet. [back] returns false when there is nothing left to close. */
@@ -151,6 +153,7 @@ private fun PageContent(app: AppCtx) {
         is Page.ListP -> ListScreen(app, pg.id)
         is Page.OnlineAlbumP -> OnlineAlbumScreen(app, pg.album)
         is Page.SongAlbumP -> SongAlbumScreen(app, pg.track)
+        is Page.ShelfP -> ShelfScreen(app, pg.title)
     }
 }
 

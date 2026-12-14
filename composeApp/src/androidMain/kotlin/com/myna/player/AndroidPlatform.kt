@@ -147,10 +147,9 @@ class AndroidPlatform(private val ctx: Context) : Platform {
 
     override fun getStr(key: String, def: String) = prefs.getString(key, def) ?: def
     override fun putStr(key: String, value: String) = prefs.edit().putString(key, value).apply()
-    override val online: Online = WebOnline().also {
-        com.myna.player.online.YouTubeStreams.supported = { Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU }
-    }
+    override val online: Online = WebOnline()
     override val updater: AndroidUpdates by lazy { AndroidUpdates(ctx) }
+    override val offline by lazy { com.myna.player.online.FileOffline(java.io.File(ctx.filesDir, "saved")) }
     override fun nowMs() = System.currentTimeMillis()
     override fun monthOf(ms: Long) = Calendar.getInstance().apply { timeInMillis = ms }.let { it.get(Calendar.YEAR) * 12 + it.get(Calendar.MONTH) }
 
