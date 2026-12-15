@@ -60,8 +60,8 @@ android {
         applicationId = "com.myna.player"
         minSdk = 26
         targetSdk = 34
-        versionCode = 7
-        versionName = "1.5.0"
+        versionCode = 8
+        versionName = "1.6.0"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -94,7 +94,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe)
             packageName = "MYNA"
-            packageVersion = "1.5.0"
+            packageVersion = "1.6.0"
             description = "MYNA music player"
             vendor = "Surya"
             modules("java.net.http", "java.sql", "jdk.crypto.ec", "java.naming")

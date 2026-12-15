@@ -46,6 +46,8 @@ country's charts and hits. Tap ⋯ on any song to jump to its full album or its 
 #### Listening
 - **Home**: jump back in, your listening time this week, songs on repeat and recently played, laid out as Bento tiles.
 - **Discover**: *Your mix* and *Because you play…* shelves built from what you play, plus Spotify and Apple Music charts. Tap a shelf's name to open it as a playlist.
+- **Daily mixes and new releases**: up to five fresh mixes a day from what you play, and the latest from your artists.
+- **What's this song?**: tap the mic on Discover and MYNA names the song playing near you.
 - **Save for offline**: Save next to Pause on Now Playing, and on album and playlist pages. The button fills green as the song downloads; tap Saved again to remove it.
 - **Region**: India, United States, United Kingdom, Canada, Australia or Global. Discover shows that region's Top 50 and hits, and album pages use its music store.
 - **Search**: songs, albums and artists. A film name such as *Kabir Singh* finds the film's soundtrack.
@@ -55,6 +57,11 @@ country's charts and hits. Tap ⋯ on any song to jump to its full album or its 
 
 #### Your library
 - **Liked songs and playlists**: the heart turns red when you like a song.
+- **Smart playlists**: set rules such as artist, plays or tag, and the playlist fills itself.
+- **Folders, tags and select many**: rename and reorder playlists, tag songs, change many at once, and find duplicates.
+- **Your stats**: minutes, top songs, artists and genres for any dates, plus a yearly Rewind you can share.
+- **Bring your Spotify playlists**: from a public playlist link (first 100 songs) or your Spotify data file.
+- **Backup**: likes, playlists, history and settings in one file.
 - **Add to library**: keep an online song, or a whole album in one tap.
 - **Songs on your phone or PC**, sorted into albums, artists and folders.
 
@@ -63,7 +70,9 @@ country's charts and hits. Tap ⋯ on any song to jump to its full album or its 
 
 #### Sound
 - **Spaces**: Studio, Stage, Big Hall and Headset. They run inside MYNA's own player, so they work on any speaker.
-- **Equaliser and Clear Bass** (Android).
+- **10-band equaliser and Clear Bass**, with your own saved curves.
+- **Headphone correction** for thousands of models, from AutoEq.
+- **Even volume, skip silence, speed and pitch**.
 - **Crossfade** between songs, and a short fade when you skip.
 
 #### On Windows
@@ -74,7 +83,9 @@ country's charts and hits. Tap ⋯ on any song to jump to its full album or its 
 
 #### On the phone
 - **Lock screen player**: tap the art in the notification and it fills the lock screen without unlocking.
-- **Media controls** in the notification, and on headphones and in the car.
+- **Media controls** in the notification and on headphones.
+- **Home screen widget**: resize it from one row to a big player with recent songs.
+- **Android Auto**: browse, search by voice and see the line being sung. Turn on *Unknown sources* in Android Auto first; the steps are in Settings › Android Auto.
 
 #### Updates itself
 - MYNA checks GitHub once a day. When a new version is out, a lime banner on Home installs it in one tap.
@@ -226,7 +237,7 @@ MYNA is an independent music player. It is **not** associated with Google LLC, Y
 
 <h2 id="credits">Credits</h2>
 
-MYNA builds on open-source work, including [Compose Multiplatform](https://github.com/JetBrains/compose-multiplatform), [AndroidX Media3 / ExoPlayer](https://github.com/androidx/media), [NewPipeExtractor](https://github.com/TeamNewPipe/NewPipeExtractor) for streams, [JavaCV / FFmpeg](https://github.com/bytedeco/javacv) for playback on Windows and [jaudiotagger](https://bitbucket.org/ijabz/jaudiotagger) for song tags. Album and artist pages and cover art use the iTunes Search API, and lyrics come from [LRCLIB](https://lrclib.net).
+MYNA builds on open-source work, including [Compose Multiplatform](https://github.com/JetBrains/compose-multiplatform), [AndroidX Media3 / ExoPlayer](https://github.com/androidx/media), [NewPipeExtractor](https://github.com/TeamNewPipe/NewPipeExtractor) for streams, [JavaCV / FFmpeg](https://github.com/bytedeco/javacv) for playback on Windows and [jaudiotagger](https://bitbucket.org/ijabz/jaudiotagger) for song tags. Album and artist pages and cover art use the iTunes Search API, lyrics come from [LRCLIB](https://lrclib.net), and headphone curves from [AutoEq](https://github.com/jaakkopasanen/AutoEq). Song recognition asks Shazam through an unofficial interface.
 
 <div align="center">
 <br/>
