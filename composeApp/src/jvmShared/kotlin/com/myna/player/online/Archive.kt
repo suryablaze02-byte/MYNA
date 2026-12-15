@@ -29,6 +29,9 @@ object Archive {
         return url.takeIf { it.isNotEmpty() }?.let { ResolvedStream(it, emptyMap(), null) }
     }
 
+    /** A FLAC that broke off isn't tried again: the song carries on from YouTube. */
+    fun forget(uri: String) { if (!found[uri].isNullOrEmpty()) found[uri] = "" }
+
     private fun find(m: Addons.Meta): String? {
         val artist = words(m.artist.split(',', '&').first())
         if (artist.isBlank()) return null

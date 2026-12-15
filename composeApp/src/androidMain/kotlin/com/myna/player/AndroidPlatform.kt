@@ -12,6 +12,7 @@ import android.os.Build
 import android.provider.MediaStore
 import android.util.Size
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -23,6 +24,8 @@ import com.myna.player.online.WebOnline
 import com.myna.player.online.OnlineMedia
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.ensureActive
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.withContext
 import java.util.Calendar
 
@@ -32,17 +35,21 @@ class MynaApplication : Application() {
     lateinit var engine: Engine
     lateinit var library: Library
     lateinit var controls: MediaControls
+    lateinit var scope: kotlinx.coroutines.CoroutineScope
 
     override fun onCreate() {
         super.onCreate()
-        val scope = MainScope()
+        scope = MainScope()
         platform = AndroidPlatform(this)
         val prefs = Prefs(platform)
         engine = Engine(platform, scope, prefs)
         library = Library(platform, scope, prefs)
-        engine.onPlayed = { library.history.add(it); library.recent.push(it) }
-        platform.applySound(prefs.soundFx.v, prefs.eqPreset.v, prefs.clearBass.v)
+        engine.onPlayed = library::played
+        platform.applySound(prefs.sound)
         controls = MediaControls(this, engine, platform, scope)
+        AudioFocus(this, engine, scope)
+        controls.car = Car(this)
+        PlayerWidget.follow(this)
     }
 }
 
@@ -103,7 +110,7 @@ class AndroidPlatform(private val ctx: Context) : Platform {
 
     private val sound = AndroidSound(ctx)
     override fun newDeck(): Deck = ExoDeck(ctx, sound)
-    override fun applySound(space: Int, eq: Int, clearBass: Int) = sound.apply(space, eq, clearBass)
+    override fun applySound(s: SoundSet) = sound.apply(s)
     override val hasDolby get() = sound.hasDolby
     override fun openDolby() = sound.openDolby()
     override suspend fun lyrics(title: String, artist: String, durationSec: Long): String? =
@@ -145,13 +152,58 @@ class AndroidPlatform(private val ctx: Context) : Platform {
     override fun hour() = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
     override fun sourceLabel() = "All music on this phone"
 
-    override fun getStr(key: String, def: String) = prefs.getString(key, def) ?: def
-    override fun putStr(key: String, value: String) = prefs.edit().putString(key, value).apply()
+    /** The play history has its own file: it is big, and the other one is rewritten every few seconds while music plays. */
+    private val big = ctx.getSharedPreferences("myna-history", Context.MODE_PRIVATE)
+    init { prefs.getString("history", null)?.let { big.edit().putString("history", it).commit(); prefs.edit().remove("history").apply() } }
+    private fun store(key: String) = if (key == "history") big else prefs
+    override fun getStr(key: String, def: String) = store(key).getString(key, def) ?: def
+    override fun putStr(key: String, value: String) = store(key).edit().putString(key, value).apply()
     override val online: Online = WebOnline(this)
     override val updater: AndroidUpdates by lazy { AndroidUpdates(ctx) }
     override val offline by lazy { com.myna.player.online.FileOffline(java.io.File(ctx.filesDir, "saved")) }
     override fun nowMs() = System.currentTimeMillis()
-    override fun monthOf(ms: Long) = Calendar.getInstance().apply { timeInMillis = ms }.let { it.get(Calendar.YEAR) * 12 + it.get(Calendar.MONTH) }
+    override fun zone(ms: Long) = java.util.TimeZone.getDefault().getOffset(ms).toLong()
+
+    /** The open screen, which can show Android's file pickers. */
+    var files: MainActivity? = null
+    override fun saveText(name: String, text: String, done: (Boolean) -> Unit) = files?.saveText(name, text, done) ?: done(false)
+    override fun openFile(done: (ByteArray?) -> Unit) = files?.openFile(done) ?: done(null)
+    override fun sharePicture(name: String, image: ImageBitmap) {
+        val f = java.io.File(ctx.cacheDir, "share/$name.png").apply { parentFile?.mkdirs() }
+        f.outputStream().use { image.asAndroidBitmap().copy(android.graphics.Bitmap.Config.ARGB_8888, false).compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        val uri = androidx.core.content.FileProvider.getUriForFile(ctx, "com.myna.player.files", f)
+        ctx.startActivity(Intent.createChooser(
+            Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, uri).apply { clipData = android.content.ClipData.newRawUri("", uri) }.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), null,
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    @android.annotation.SuppressLint("MissingPermission") // asked for just before
+    override suspend fun listen(seconds: Int): ShortArray? {
+        val ok = kotlinx.coroutines.suspendCancellableCoroutine { c -> files?.askMic { if (c.isActive) c.resumeWith(Result.success(it)) } ?: c.resumeWith(Result.success(false)) }
+        if (!ok) return null
+        return withContext(Dispatchers.IO) {
+            val size = maxOf(android.media.AudioRecord.getMinBufferSize(16_000, android.media.AudioFormat.CHANNEL_IN_MONO, android.media.AudioFormat.ENCODING_PCM_16BIT), 8192)
+            val r = android.media.AudioRecord(android.media.MediaRecorder.AudioSource.MIC, 16_000, android.media.AudioFormat.CHANNEL_IN_MONO, android.media.AudioFormat.ENCODING_PCM_16BIT, size)
+            try {
+                if (r.state != android.media.AudioRecord.STATE_INITIALIZED) return@withContext null
+                r.startRecording()
+                val out = ShortArray(16_000 * seconds)
+                var n = 0
+                while (n < out.size) {
+                    coroutineContext.ensureActive()
+                    val k = r.read(out, n, minOf(3200, out.size - n))
+                    if (k <= 0) return@withContext null
+                    n += k
+                }
+                out
+            } finally { r.release() }
+        }
+    }
+
+    override fun connected(): Boolean {
+        val cm = ctx.getSystemService(android.net.ConnectivityManager::class.java) ?: return true
+        return cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+    }
 
     override fun onWifi(): Boolean {
         val cm = ctx.getSystemService(android.net.ConnectivityManager::class.java) ?: return false
@@ -173,10 +225,11 @@ private fun youTubeArt(videoId: String): android.graphics.Bitmap? {
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class ExoDeck(private val ctx: Context, private val sound: AndroidSound) : Deck {
+    private val space = SpaceProcessor(sound.space)
     private val p = ExoPlayer.Builder(ctx, object : androidx.media3.exoplayer.DefaultRenderersFactory(ctx) {
         // MYNA's sound spaces run inside the player, so they work on every phone and speaker.
         override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean) =
-            androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context).setAudioProcessors(arrayOf(SpaceProcessor(sound.space))).build()
+            androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context).setAudioProcessorChain(SoundChain(space)).build()
     })
         .setMediaSourceFactory(DefaultMediaSourceFactory(OnlineMedia.dataSourceFactory(ctx)))
         .build().apply {
@@ -204,18 +257,20 @@ class ExoDeck(private val ctx: Context, private val sound: AndroidSound) : Deck 
 
     override fun load(uri: String, startMs: Long) {
         this.uri = uri; size = -1
+        space.dsp.lead = startMs == 0L
         p.setMediaItem(MediaItem.fromUri(uri), startMs)
         p.prepare()
     }
     override fun play() = p.play()
     override fun pause() = p.pause()
-    override fun seek(ms: Long) = p.seekTo(ms)
+    override fun seek(ms: Long) { space.dsp.lead = false; p.seekTo(ms) }
+    override val quietMs get() = space.dsp.quietMs
     override var volume: Float
         get() = p.volume
         set(v) { p.volume = v }
     override val positionMs get() = p.currentPosition
     override val durationMs get() = p.duration.let { if (it == C.TIME_UNSET) -1L else it }
-    // A song that can't play (offline, not on YouTube) counts as ended, so the queue moves on.
-    override val ended get() = p.playbackState == Player.STATE_ENDED || p.playerError != null
+    override val ended get() = p.playbackState == Player.STATE_ENDED
+    override val failed get() = p.playerError != null
     override fun release() { sound.detach(p); p.release() }
 }

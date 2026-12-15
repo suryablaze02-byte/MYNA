@@ -110,6 +110,8 @@ object YouTubeStreams {
         init
     }
 
+    fun forget(videoId: String) { recent.remove(videoId) }
+
     /** Blocking; run off the main thread. */
     fun resolve(videoId: String): ResolvedStream {
         cached(videoId)?.let { return it }

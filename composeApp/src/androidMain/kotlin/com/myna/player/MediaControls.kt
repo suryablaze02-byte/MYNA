@@ -33,7 +33,15 @@ class MediaControls(
     private var art: Bitmap? = null
     private var statePos = 0L
     private var stateAt = 0L
+    private var stateSpeed = 1f
     private var stopLater: Job? = null
+    val token get() = session.sessionToken
+    /** What only the car asks for: songs by id or by voice, and its own buttons. */
+    var car: Car? = null
+
+    /** The line being sung, shown in place of the title while a car is connected. */
+    var line: String? = null
+        set(v) { if (field != v) { field = v; meta() } }
 
     /** Opens the full-size player; over the lock screen when the phone is locked. */
     private val openPlayer = PendingIntent.getActivity(
@@ -49,6 +57,10 @@ class MediaControls(
             override fun onSkipToNext() = command(NEXT)
             override fun onSkipToPrevious() = command(PREV)
             override fun onSeekTo(pos: Long) = engine.seek(pos)
+            override fun onSkipToQueueItem(id: Long) = engine.jump(id.toInt())
+            override fun onPlayFromMediaId(id: String, extras: android.os.Bundle?) { car?.play(id) }
+            override fun onPlayFromSearch(query: String?, extras: android.os.Bundle?) { car?.playSearch(query.orEmpty()) }
+            override fun onCustomAction(action: String, extras: android.os.Bundle?) { car?.button(action) }
         })
         session.setSessionActivity(openPlayer)
         scope.launch { engine.state.collect { show(it) } }
@@ -67,6 +79,8 @@ class MediaControls(
 
     private fun show(s: PlayerState) {
         val old = shown
+        // The queue from last time is not shown until it plays.
+        if (old?.current == null && !s.playing) return
         shown = s
         val t = s.current
         if (t == null) {
@@ -83,19 +97,13 @@ class MediaControls(
         }
         if (newTrack || old?.durationMs != s.durationMs) meta()
         // Only tell Android about jumps (play, pause, seek); it moves the bar along by itself.
-        val expected = statePos + if (old?.playing == true) SystemClock.elapsedRealtime() - stateAt else 0
-        if (newTrack || old?.playing != s.playing || abs(s.positionMs - expected) > 1500) {
+        val expected = statePos + if (old?.playing == true) ((SystemClock.elapsedRealtime() - stateAt) * stateSpeed).toLong() else 0
+        if (newTrack || old?.queue !== s.queue) queue(s)
+        if (newTrack || old?.playing != s.playing || engine.speed != stateSpeed || abs(s.positionMs - expected) > 1500) {
             statePos = s.positionMs
+            stateSpeed = engine.speed
             stateAt = SystemClock.elapsedRealtime()
-            session.setPlaybackState(
-                PlaybackState.Builder()
-                    .setActions(
-                        PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or
-                            PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS or PlaybackState.ACTION_SEEK_TO,
-                    )
-                    .setState(if (s.playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED, s.positionMs, if (s.playing) 1f else 0f)
-                    .build(),
-            )
+            playback()
         }
         if (!newTrack && old?.playing == s.playing) return
         session.isActive = true
@@ -111,6 +119,32 @@ class MediaControls(
         }
     }
 
+    /** Tells Android how far the song is. Also called when a car's buttons change. */
+    fun playback() {
+        val s = shown ?: return
+        session.setPlaybackState(
+            PlaybackState.Builder()
+                .setActions(
+                    PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or
+                        PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS or PlaybackState.ACTION_SEEK_TO or
+                        PlaybackState.ACTION_SKIP_TO_QUEUE_ITEM or PlaybackState.ACTION_PLAY_FROM_MEDIA_ID or PlaybackState.ACTION_PLAY_FROM_SEARCH,
+                )
+                .setState(if (s.playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED, engine.state.value.positionMs, if (s.playing) engine.speed else 0f)
+                .setActiveQueueItemId(s.index.toLong())
+                .apply { car?.buttons()?.forEach { addCustomAction(it) } }
+                .build(),
+        )
+    }
+
+    /** The songs around the one playing: the whole queue could be too big to send. */
+    private fun queue(s: PlayerState) {
+        val first = (s.index - 10).coerceAtLeast(0)
+        session.setQueueTitle("Queue")
+        session.setQueue(s.queue.drop(first).take(100).mapIndexed { i, t ->
+            MediaSession.QueueItem(android.media.MediaDescription.Builder().setMediaId(t.id).setTitle(t.title).setSubtitle(t.artist).setIconUri(CarArt.uri(t)).build(), (first + i).toLong())
+        })
+    }
+
     private fun stopService() { ctx.stopService(Intent(ctx, PlaybackService::class.java)); nm.cancel(ID) }
 
     private fun meta() {
@@ -122,6 +156,12 @@ class MediaControls(
                 .putString(MediaMetadata.METADATA_KEY_ARTIST, t.artist)
                 .putString(MediaMetadata.METADATA_KEY_ALBUM, t.album)
                 .putLong(MediaMetadata.METADATA_KEY_DURATION, s.durationMs.takeIf { it > 0 } ?: t.durationMs)
+                .apply {
+                    line?.let {
+                        putString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE, it)
+                        putString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE, "${t.title} · ${t.artist}")
+                    }
+                }
                 .apply { art?.let { putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, it) } }
                 .build(),
         )

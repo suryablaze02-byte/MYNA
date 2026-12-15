@@ -21,6 +21,7 @@ data class Track(
     /** The folder it is in, for Settings › Library. */
     val folder: String = "",
     val year: Int = 0,
+    val genre: String = "",
 ) {
     val albumKey: String get() = album.lowercase()
 }
@@ -87,12 +88,22 @@ interface Platform {
     /** In-app updates from GitHub, or null where there are none. */
     val updater: Updater? get() = null
     fun nowMs(): Long = 0
-    /** Year * 12 + month (0-11) of a time, for Your stats. */
-    fun monthOf(ms: Long): Int = 0
+    /** How far local time is from UTC at [ms], in ms. */
+    fun zone(ms: Long): Long = 0
+    /** Whether there is a network to stream from. */
+    fun connected(): Boolean = true
+    /** Asks where to save [text] as a file called [name]; [done] says whether it was saved. */
+    fun saveText(name: String, text: String, done: (Boolean) -> Unit) = done(false)
+    /** Asks for a file and reads it; null when none was picked. */
+    fun openFile(done: (ByteArray?) -> Unit) = done(null)
+    /** Shares [image] (Android) or saves it as a picture (Windows). */
+    fun sharePicture(name: String, image: ImageBitmap) {}
+    /** Listens for up to [seconds] and gives 16 kHz mono sound, or null without a microphone. */
+    suspend fun listen(seconds: Int): ShortArray? = null
     /** Whether the device is on Wi-Fi (animated covers can be Wi-Fi only). */
     fun onWifi(): Boolean = true
-    /** MYNA's sound: space 0 Off, 1 Studio, 2 Stage, 3 Big Hall, 4 Headset; eq preset; Clear Bass 0-10. */
-    fun applySound(space: Int, eq: Int, clearBass: Int) {}
+    /** Changes how everything playing sounds, at once. */
+    fun applySound(s: SoundSet) {}
     /** Whether the device has Dolby Atmos settings MYNA can open. */
     val hasDolby: Boolean get() = false
     fun openDolby(): Boolean = false
@@ -157,7 +168,10 @@ class Library(private val platform: Platform, private val scope: CoroutineScope,
     val saved = TrackStore(platform, "saved")
     val recent = TrackStore(platform, "recent", 200)
     val playlists = Playlists(platform)
+    val tags = Tags(platform)
     /** Every song MYNA knows: the library plus liked and recently played ones (which may be online). */
+    /** [known], and the songs in your playlists. */
+    fun everything(lib: List<Track>): List<Track> = (known(lib) + playlists.own.flatMap { playlists.songs(it).tracks }).distinctBy { it.key }
     fun known(lib: List<Track>): List<Track> = (lib + saved.tracks + likes.tracks + recent.tracks).distinctBy { it.id }
     var lastScan: Long = platform.getStr("lastScan", "0").toLongOrNull() ?: 0
         private set
@@ -165,20 +179,62 @@ class Library(private val platform: Platform, private val scope: CoroutineScope,
     /** Runs again after any Library setting changes. */
     fun refilter() {
         if (!prefs.phoneSongs.on) { _visible.value = saved.tracks; return }
-        var t = _tracks.value.filter { (!prefs.hideShort.on || it.durationMs >= 30_000) && it.folder !in prefs.excluded }
+        var t = _tracks.value.filter { (!prefs.hideShort.on || it.durationMs >= 30_000) && it.folder !in prefs.excluded && it.id !in prefs.hidden }
         if (prefs.merge.on) t = t.distinctBy { "${it.title.lowercase()}|${it.artist.lowercase()}|${it.durationMs / 3000}" }
         _visible.value = (t + saved.tracks).distinctBy { it.id }
     }
 
     /** Adds an online song to the library, or takes it out again. */
-    fun toggleSaved(t: Track) { saved.toggle(t); refilter() }
+    fun toggleSaved(t: Track) { saved.toggle(stamp(t)); refilter() }
     /** A whole online album in or out of the library. */
-    fun setSaved(ts: List<Track>, on: Boolean) { saved.setAll(ts, on); refilter() }
+    fun setSaved(ts: List<Track>, on: Boolean) { saved.setAll(ts.map(::stamp), on); refilter() }
+    /** Online songs count as added now, for Recently added and smart playlists. */
+    private fun stamp(t: Track) = t.copy(addedAt = platform.nowMs() / 1000)
+    /** Reads everything saved again, after a backup was restored. */
+    fun reload() {
+        prefs.reload(); likes.reload(); saved.reload(); recent.reload(); playlists.reload(); tags.reload(); history.reload()
+        refilter()
+    }
     private val _scanning = MutableStateFlow(false)
     val scanning: StateFlow<Boolean> = _scanning.asStateFlow()
     val art = ArtCache(platform)
     val history = History(platform)
     val discover = Discover(platform, this, history, scope)
+
+    /** [t] has played for 30 seconds. */
+    fun played(t: Track) {
+        val at = history.add(t)
+        recent.push(t)
+        if (t.genre.isEmpty()) scope.launch {
+            val g = history.genreOf(t) ?: runCatching { platform.online?.genre(t) }.getOrNull()
+            if (!g.isNullOrEmpty()) history.setGenre(at, g)
+        }
+    }
+
+    /**
+     * The same song more than once, in the library ("") or in one playlist: the place, then the copies.
+     * Versions with other names in brackets only count when they are as long.
+     */
+    fun duplicates(): List<Pair<String, List<Track>>> {
+        fun same(ts: List<Track>) = ts.groupBy { it.songKey }.values.flatMap { g -> g.groupBy { (it.durationMs + 1500) / 3000 }.values }.filter { it.size > 1 }
+        val mine = (_tracks.value.filter { prefs.phoneSongs.on && it.folder !in prefs.excluded && it.id !in prefs.hidden } + saved.tracks).distinctBy { it.id }
+        return same(mine).map { "" to it } + playlists.own.flatMap { n -> same(playlists.songs(n).tracks).map { n to it } }
+    }
+
+    /** Leaves the first copy and takes the others out of MYNA. Files stay where they are. */
+    fun keepOne(place: String, copies: List<Track>) {
+        val ids = copies.drop(1).map { it.id }.toSet()
+        if (place.isNotEmpty()) playlists.songs(place).keep { it.id !in ids }
+        else drop(copies.drop(1))
+    }
+
+    /** Takes [ts] out of the library. Files stay where they are. */
+    fun drop(ts: List<Track>) {
+        val ids = ts.map { it.id }.toSet()
+        saved.keep { it.id !in ids }
+        prefs.hide(ts.filter { !it.online }.map { it.id }.toSet())
+        refilter()
+    }
 
     fun rescan() {
         if (_scanning.value) return

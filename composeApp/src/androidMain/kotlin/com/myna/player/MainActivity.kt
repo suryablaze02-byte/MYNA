@@ -17,6 +17,30 @@ import com.myna.player.ui.Nav
 
 class MainActivity : ComponentActivity() {
     private val nav = Nav()
+    private var saving: Pair<String, (Boolean) -> Unit>? = null
+    private var opening: ((ByteArray?) -> Unit)? = null
+    private val create = registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        val (text, done) = saving ?: return@registerForActivityResult
+        saving = null
+        done(uri != null && runCatching { contentResolver.openOutputStream(uri, "wt")!!.use { it.write(text.toByteArray()) } }.isSuccess)
+    }
+    private val open = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val done = opening
+        opening = null
+        done?.invoke(uri?.let { runCatching { contentResolver.openInputStream(it)!!.use { s -> s.readBytes() } }.getOrNull() })
+    }
+
+    fun saveText(name: String, text: String, done: (Boolean) -> Unit) { saving = text to done; create.launch(name) }
+    private var mic: ((Boolean) -> Unit)? = null
+    private val micAsk = registerForActivityResult(ActivityResultContracts.RequestPermission()) { mic?.invoke(it); mic = null }
+    /** Asks for the microphone, unless it is already allowed. */
+    fun askMic(done: (Boolean) -> Unit) {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) return done(true)
+        mic = done
+        micAsk.launch(Manifest.permission.RECORD_AUDIO)
+    }
+
+    fun openFile(done: (ByteArray?) -> Unit) { opening = done; open.launch(arrayOf("*/*")) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -25,6 +49,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         if (intent?.getBooleanExtra("np", false) == true) nav.nowPlaying = true
         val app = application as MynaApplication
+        app.platform.files = this
 
         val audio = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO
         else Manifest.permission.READ_EXTERNAL_STORAGE
@@ -57,6 +82,11 @@ class MainActivity : ComponentActivity() {
             }
             MynaApp(app.platform, app.engine, app.library, nav)
         }
+    }
+
+    override fun onDestroy() {
+        (application as MynaApplication).platform.let { if (it.files === this) it.files = null }
+        super.onDestroy()
     }
 
     // Back from Android's "Install unknown apps" switch: carry on with the update.

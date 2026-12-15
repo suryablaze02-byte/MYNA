@@ -58,6 +58,8 @@ object Addons {
     /** The name and length of the online song at [uri], when known. */
     internal fun metaOf(uri: String): Meta? = meta[uri] ?: matchMeta(uri)
 
+    fun forget(uri: String) { found.remove(uri) }
+
     private fun from(root: String, m: Meta): ResolvedStream? {
         val tracks = JSONObject(get("$root/search?q=${enc("${m.title} ${m.artist}")}")).optJSONArray("tracks") ?: return null
         val hit = (0 until tracks.length()).map { tracks.getJSONObject(it) }
@@ -117,4 +119,11 @@ object Addons {
 object Streams {
     fun resolve(uri: String): ResolvedStream? =
         Addons.resolve(uri) ?: Archive.resolve(uri) ?: SongLinks.videoIdFor(uri)?.let(YouTubeStreams::resolve)
+
+    /** Drops the kept stream for [uri], so the next [resolve] finds a new one. */
+    fun forget(uri: String) {
+        Addons.forget(uri)
+        Archive.forget(uri)
+        SongLinks.knownVideoId(uri)?.let(YouTubeStreams::forget)
+    }
 }

@@ -35,6 +35,7 @@ kotlin {
                 implementation("net.jthink:jaudiotagger:3.0.1")
             }
         }
+        val desktopTest by getting { dependencies { implementation(kotlin("test")) } }
         commonMain.dependencies {
             implementation(compose.runtime)
             implementation(compose.foundation)

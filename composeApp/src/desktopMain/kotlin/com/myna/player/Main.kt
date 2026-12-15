@@ -2,6 +2,7 @@ package com.myna.player
 
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.painter.BitmapPainter
@@ -31,8 +32,8 @@ fun main() {
     val prefs = Prefs(platform)
     val engine = Engine(platform, scope, prefs)
     val library = Library(platform, scope, prefs)
-    engine.onPlayed = { library.history.add(it); library.recent.push(it) }
-    platform.applySound(prefs.soundFx.v, prefs.eqPreset.v, prefs.clearBass.v)
+    engine.onPlayed = library::played
+    platform.applySound(prefs.sound)
     library.rescan()
     val nav = Nav().apply { noPlayerPage = true }
     val icon = BitmapPainter(useResource("myna.png", ::loadImageBitmap))
@@ -45,7 +46,8 @@ fun main() {
             icon = icon,
             state = rememberWindowState(width = 1280.dp, height = 820.dp),
             // Esc goes back, like Android's back gesture.
-            onPreviewKeyEvent = { it.type == KeyEventType.KeyDown && it.key == Key.Escape && nav.back() },
+            onPreviewKeyEvent = { it.type == KeyEventType.KeyDown && it.key == Key.Escape && nav.esc() ||
+                it.type == KeyEventType.KeyDown && it.key == Key.A && it.isCtrlPressed && nav.selectAll() },
         ) {
             window.minimumSize = java.awt.Dimension(900, 600)
             MynaApp(platform, engine, library, nav)

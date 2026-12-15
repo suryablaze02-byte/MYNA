@@ -11,6 +11,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -127,6 +128,7 @@ fun SectionHead(title: String, action: String? = null, onAction: () -> Unit = {}
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 /**
  * A song row as in the mockup. The playing one is a black row with moving bars.
  * With [trail] (the ⋯ menu) the line under the title is "artist · length"; without it the length sits on the right.
@@ -134,14 +136,14 @@ fun SectionHead(title: String, action: String? = null, onAction: () -> Unit = {}
 @Composable
 fun SongRow(
     t: Track, current: Boolean, number: Int? = null, cover: Boolean = number == null,
-    trail: (@Composable () -> Unit)? = null, onClick: () -> Unit,
+    trail: (@Composable () -> Unit)? = null, onLong: (() -> Unit)? = null, onClick: () -> Unit,
 ) {
     val p = LocalPal.current
     val fg = if (current) p.onBlock else p.ink
     val sub = if (current) p.onBlock.copy(alpha = 0.75f) else p.sub
     Row(
         Modifier.fillMaxWidth().edge(Rnd(16.dp)).clip(Rnd(16.dp)).background(if (current) p.block else p.tile)
-            .clickable(onClick = onClick).padding(start = 8.dp, end = if (trail != null) 0.dp else 8.dp, top = 8.dp, bottom = 8.dp),
+            .combinedClickable(onLongClick = onLong, onClick = onClick).padding(start = 8.dp, end = if (trail != null) 0.dp else 8.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (number != null) Txt(if (number > 0) "$number" else "–", 14, FontWeight.ExtraBold, sub, modifier = Modifier.width(30.dp).padding(start = 6.dp))
@@ -191,6 +193,19 @@ fun RowScope.ActionTile(v: ImageVector, text: String, accent: Boolean, onClick: 
         Ico(v, 18.dp, if (accent) OnLime else p.ink)
         Spacer(Modifier.width(8.dp))
         Txt(text, 15, FontWeight.ExtraBold, if (accent) OnLime else p.ink)
+    }
+}
+
+/** One line to type in. */
+@Composable
+fun Input(text: String, hint: String, modifier: Modifier = Modifier, number: Boolean = false, bg: Color = LocalPal.current.tray, onChange: (String) -> Unit) {
+    val p = LocalPal.current
+    Box(modifier.clip(Rnd(14.dp)).background(bg).padding(14.dp)) {
+        if (text.isEmpty()) Txt(hint, 15, FontWeight.SemiBold, p.sub)
+        androidx.compose.foundation.text.BasicTextField(
+            text, { onChange(if (number) it.filter(Char::isDigit).take(4) else it) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+            textStyle = androidx.compose.ui.text.TextStyle(color = p.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold), cursorBrush = androidx.compose.ui.graphics.SolidColor(p.ink),
+        )
     }
 }
 

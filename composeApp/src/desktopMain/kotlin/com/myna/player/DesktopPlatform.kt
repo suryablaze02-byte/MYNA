@@ -1,9 +1,11 @@
 package com.myna.player
 
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import com.myna.player.online.WebOnline
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.jaudiotagger.audio.AudioFileIO
 import org.jaudiotagger.tag.FieldKey
@@ -36,8 +38,28 @@ class DesktopPlatform : Platform {
 
     override fun getInt(key: String, def: Int) = props.getProperty(key)?.toIntOrNull() ?: def
     override fun putInt(key: String, value: Int) { props.setProperty(key, value.toString()); save() }
-    override fun getStr(key: String, def: String): String = props.getProperty(key) ?: def
-    override fun putStr(key: String, value: String) { props.setProperty(key, value); save() }
+    /** The play history has its own file: it is big, and the settings are rewritten every few seconds while music plays. */
+    private val plays = File(home, "history.txt")
+    init {
+        props.getProperty("history")?.let { old -> if (!plays.exists()) plays.writeText(old); props.remove("history"); save() }
+    }
+    override fun getStr(key: String, def: String): String =
+        if (key == "history") runCatching { plays.readText() }.getOrDefault(def) else props.getProperty(key) ?: def
+    override fun putStr(key: String, value: String) {
+        if (key == "history") synchronized(plays) {
+            runCatching { val tmp = File(home, "history.tmp"); tmp.writeText(value); tmp.copyTo(plays, overwrite = true); tmp.delete() }
+        } else { props.setProperty(key, value); save() }
+    }
+
+    override fun saveText(name: String, text: String, done: (Boolean) -> Unit) {
+        val c = JFileChooser().apply { selectedFile = File(name) }
+        if (c.showSaveDialog(null) != JFileChooser.APPROVE_OPTION) return done(false)
+        done(runCatching { c.selectedFile.writeText(text) }.isSuccess)
+    }
+    override fun openFile(done: (ByteArray?) -> Unit) {
+        val c = JFileChooser()
+        done(if (c.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) runCatching { c.selectedFile.readBytes() }.getOrNull() else null)
+    }
 
     private val folder get() = File(getStr("folder", File(System.getProperty("user.home"), "Music").path))
     override fun sourceLabel(): String = folder.path
@@ -103,10 +125,28 @@ class DesktopPlatform : Platform {
         return b.getSubimage((b.width - side) / 2, (b.height - side) / 2, side, side).toComposeImageBitmap()
     }
 
+    override fun sharePicture(name: String, image: ImageBitmap) {
+        val c = JFileChooser().apply { selectedFile = File("$name.png") }
+        if (c.showSaveDialog(null) == JFileChooser.APPROVE_OPTION) runCatching { ImageIO.write(image.toAwtImage(), "png", c.selectedFile) }
+    }
+
+    override suspend fun listen(seconds: Int): ShortArray? = withContext(Dispatchers.IO) {
+        runCatching {
+            val fmt = javax.sound.sampled.AudioFormat(16_000f, 16, 1, true, false)
+            javax.sound.sampled.AudioSystem.getTargetDataLine(fmt).use { l ->
+                l.open(fmt); l.start()
+                val b = ByteArray(32_000 * seconds)
+                var n = 0
+                while (n < b.size) { ensureActive(); n += l.read(b, n, minOf(6400, b.size - n)) }
+                ShortArray(b.size / 2).also { java.nio.ByteBuffer.wrap(b).order(java.nio.ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(it) }
+            }
+        }.getOrNull()
+    }
+
     private val space = Space()
     @Volatile private var master = getInt("volume", 100) / 100f
     override fun newDeck(): Deck = FfDeck(space) { master }
-    override fun applySound(space: Int, eq: Int, clearBass: Int) = this.space.set(space)
+    override fun applySound(s: SoundSet) = space.set(s)
     override fun volume() = master
     override fun setVolume(v: Float) { master = v.coerceIn(0f, 1f); putInt("volume", (master * 100).toInt()) }
     override fun openOutput() { runCatching { java.awt.Desktop.getDesktop().browse(URI("ms-settings:sound")) } }
@@ -118,7 +158,7 @@ class DesktopPlatform : Platform {
     override fun clock(ms: Long): String = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(ms))
     override fun hour() = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
     override fun nowMs() = System.currentTimeMillis()
-    override fun monthOf(ms: Long) = Calendar.getInstance().apply { timeInMillis = ms }.let { it.get(Calendar.YEAR) * 12 + it.get(Calendar.MONTH) }
+    override fun zone(ms: Long) = java.util.TimeZone.getDefault().getOffset(ms).toLong()
 
     companion object {
         private val logFile = File(System.getenv("APPDATA") ?: System.getProperty("user.home"), "MYNA/log.txt")

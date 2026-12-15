@@ -1,5 +1,8 @@
 package com.myna.player
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -17,7 +20,7 @@ data class OnlineList(val source: String, val name: String, val ref: String, val
 val REGIONS = listOf("IN" to "India", "US" to "United States", "GB" to "United Kingdom", "CA" to "Canada", "AU" to "Australia", "" to "Global")
 
 /** An album (or single / EP) found online. [kind] is "album", "single", "ep" or "compile". */
-data class OnlineAlbum(val id: String, val title: String, val artist: String, val year: Int, val cover: String, val kind: String) {
+data class OnlineAlbum(val id: String, val title: String, val artist: String, val year: Int, val cover: String, val kind: String, /** "2026-12-01", when known. */ val date: String = "") {
     /** Stands in for the album where a [Track] is needed, such as its cover. */
     val coverTrack: Track get() = Track("dzal:$id", title, artist, title, 0, matchUri(title, artist, null), cover)
 }
@@ -52,11 +55,38 @@ interface Online {
     /** Called before an online song opens, so add-ons can be asked for it by name. */
     fun opening(t: Track) {}
 
+    /** Songs that go well after [t], for when the queue runs out. */
+    suspend fun similar(t: Track): List<Track> = emptyList()
+    /** What kind of music [t] is, like "Pop", or null. */
+    suspend fun genre(t: Track): String? = null
+    /** Albums and singles by [artists] out in the last [days] days, newest first. */
+    suspend fun newReleases(artists: List<String>, days: Int = 35): List<OnlineAlbum> = emptyList()
+    /** Every headphone AutoEq has measured, without their curves. */
+    suspend fun headphones(): List<Phones> = emptyList()
+    /** [x] with its correction curve. */
+    suspend fun headphoneCurve(x: Phones): Phones? = null
+    /** The song in [pcm] (16 kHz mono), or null when it isn't recognised. */
+    suspend fun recognise(pcm: ShortArray): Track? = null
+    /** A public Spotify playlist's name and songs, from its link. */
+    suspend fun spotifyList(link: String): Pair<String, List<Track>>? = null
+    /** Reads the ZIP (or one JSON file) Spotify sends when you ask for your data. */
+    suspend fun spotifyData(file: ByteArray): SpotifyData = SpotifyData()
+
+    /** [t]'s stream broke: forget it, so the next try finds a new one. */
+    fun broke(t: Track) {}
+
     /** Add-ons the user added, asked for each song (in order) before YouTube. */
     val addons: StateFlow<List<Addon>> get() = MutableStateFlow(emptyList())
     /** Checks that [url] answers like an add-on and adds it. Returns the problem to show, or null. */
     suspend fun addAddon(url: String): String? = "Add-ons don't work here"
     fun removeAddon(url: String) {}
+    /** Reads the saved add-ons again, after a backup was restored. */
+    fun reloadAddons() {}
+}
+
+/** What Spotify's own export holds. */
+class SpotifyData(val playlists: List<Pair<String, List<Track>>> = emptyList(), val liked: List<Track> = emptyList(), val plays: List<Play> = emptyList()) {
+    val empty get() = playlists.isEmpty() && liked.isEmpty() && plays.isEmpty()
 }
 
 /** A BitChord-style add-on: a server that streams songs. [url] is its root address. */
@@ -128,20 +158,44 @@ object Catalogue {
 }
 
 /** One play: counted once a song has played 30 seconds. [at] is when, [ms] how long the song is. */
-data class Play(val artist: String, val title: String, val at: Long, val ms: Long)
+data class Play(val artist: String, val title: String, val at: Long, val ms: Long, val genre: String = "")
 
 /** What the person has played, newest first, kept between runs. Discover and Your stats are built from it. */
 class History(private val platform: Platform) {
-    var rows: List<Play> = platform.getStr("history", "").lines().mapNotNull { l ->
-        val f = l.split('\t')
-        if (f.size < 2) null else Play(f[0], f[1], f.getOrNull(2)?.toLongOrNull() ?: 0, f.getOrNull(3)?.toLongOrNull() ?: 0)
-    }
+    var rows: List<Play> by mutableStateOf(load())
         private set
 
-    fun add(t: Track) {
-        if (t.artist.isBlank()) return
-        rows = (listOf(Play(t.artist, t.title, platform.nowMs(), t.durationMs)) + rows).take(3000)
-        platform.putStr("history", rows.joinToString("\n") { "${it.artist}\t${it.title}\t${it.at}\t${it.ms}" })
+    private fun load() = platform.getStr("history", "").lines().mapNotNull { l ->
+        val f = l.split('\t')
+        if (f.size < 2) null else Play(f[0], f[1], f.getOrNull(2)?.toLongOrNull() ?: 0, f.getOrNull(3)?.toLongOrNull() ?: 0, f.getOrElse(4) { "" })
+    }
+
+    fun reload() { rows = load() }
+
+    /** Counts a play of [t]; returns when it was. */
+    fun add(t: Track): Long {
+        val at = platform.nowMs()
+        if (t.artist.isNotBlank()) save(listOf(Play(t.artist, t.title, at, t.durationMs, t.genre)) + rows)
+        return at
+    }
+
+    /** The genre an earlier play of [t] was found to have. */
+    fun genreOf(t: Track) = rows.firstOrNull { it.genre.isNotEmpty() && it.key == t.key }?.genre
+    fun setGenre(at: Long, g: String) = save(rows.map { if (it.at == at) it.copy(genre = g) else it })
+
+    /** Adds plays from elsewhere (Spotify's file), skipping ones already here. Returns how many were new. */
+    fun merge(more: List<Play>): Int {
+        val have = rows.map { it.key to it.at / 60_000 }.toSet()
+        val new = more.filter { (it.key to it.at / 60_000) !in have }.distinct()
+        if (new.isNotEmpty()) save((rows + new).sortedByDescending { it.at })
+        return new.size
+    }
+
+    /** 20,000 plays is a full year of heavy listening. */
+    private fun save(l: List<Play>) {
+        rows = l.take(20_000)
+        fun c(s: String) = s.replace('\t', ' ').replace('\n', ' ')
+        platform.putStr("history", rows.joinToString("\n") { "${c(it.artist)}\t${c(it.title)}\t${it.at}\t${it.ms}\t${c(it.genre)}" })
     }
 
     private val known get() = rows.filter { it.artist != "Unknown artist" }
@@ -157,6 +211,12 @@ class History(private val platform: Platform) {
 class Discover(private val platform: Platform, private val library: Library, private val history: History, private val scope: CoroutineScope) {
     private val _shelves = MutableStateFlow<List<Shelf>>(emptyList())
     val shelves: StateFlow<List<Shelf>> = _shelves.asStateFlow()
+    private val _mixes = MutableStateFlow<List<Shelf>>(emptyList())
+    /** Up to five mixes of what you play, new each day. */
+    val mixes: StateFlow<List<Shelf>> = _mixes.asStateFlow()
+    private val _releases = MutableStateFlow<List<OnlineAlbum>>(emptyList())
+    /** What your artists put out in the last month. */
+    val releases: StateFlow<List<OnlineAlbum>> = _releases.asStateFlow()
     private val _loading = MutableStateFlow(false)
     val loading: StateFlow<Boolean> = _loading.asStateFlow()
 
@@ -164,6 +224,8 @@ class Discover(private val platform: Platform, private val library: Library, pri
         val online = platform.online ?: return
         if (_loading.value || online.problem != null) return
         _loading.value = true
+        scope.launch { runCatching { _releases.value = online.newReleases(artists(12)) } }
+        scope.launch { runCatching { _mixes.value = mixes(online) } }
         scope.launch {
             try {
                 _shelves.value = build(online)
@@ -175,12 +237,40 @@ class Discover(private val platform: Platform, private val library: Library, pri
         }
     }
 
-    private suspend fun build(online: Online): List<Shelf> = coroutineScope {
-        // Seeds: the artists played most; before any history, the artists with most songs on the phone.
-        val seeds = history.topArtists(4).ifEmpty {
-            library.all.value.artists().filter { it.name != "Unknown artist" }
-                .sortedByDescending { it.tracks.size }.take(3).map { it.name }
+    /** The artists played most; before any history, the ones with most songs on the device. */
+    private fun artists(n: Int) = history.topArtists(n).ifEmpty {
+        library.all.value.artists().filter { it.name != "Unknown artist" }.sortedByDescending { it.tracks.size }.take(n.coerceAtMost(6)).map { it.name }
+    }
+
+    /** Today's mixes: kept for the day, then made again. Each starts from two of your artists and adds what goes with them. */
+    private suspend fun mixes(online: Online): List<Shelf> = coroutineScope {
+        val today = platform.dayOf(platform.nowMs())
+        fun shelf(i: Int, why: String, ts: List<Track>) = Shelf("Mix ${i + 1}", "Made for you today", why, ts)
+        if (platform.getStr("mixDay", "") == "$today") {
+            val kept = (0 until 5).mapNotNull { i ->
+                val t = platform.getStr("mix$i", "")
+                decodeTracks(t).takeIf { it.isNotEmpty() }?.let { shelf(i, t.substringBefore('\n'), it) }
+            }
+            if (kept.isNotEmpty()) return@coroutineScope kept
         }
+        val made = artists(10).chunked(2).mapIndexed { i, pair ->
+            async {
+                val ts = pair.flatMap { a ->
+                    val own = runCatching { online.songs(a, 12) }.getOrDefault(emptyList())
+                    own + runCatching { online.similar(Track("", "", a, "", 0, "", "")) }.getOrDefault(emptyList()).take(12)
+                }
+                shelf(i, pair.joinToString(", "), ts.distinctBy { it.songKey }.shuffled(kotlin.random.Random(today + i)).take(30))
+            }
+        }.awaitAll().filter { it.tracks.size >= 5 }
+        if (made.isNotEmpty()) {
+            for (i in 0 until 5) platform.putStr("mix$i", made.getOrNull(i)?.let { it.why + "\n" + encodeTracks(it.tracks) }.orEmpty())
+            platform.putStr("mixDay", "$today")
+        }
+        made
+    }
+
+    private suspend fun build(online: Online): List<Shelf> = coroutineScope {
+        val seeds = artists(4)
         val mine = history.artists + seeds.map { it.lowercase() }
         fun yours(t: Track) = mine.any { a -> a.length > 2 && t.artist.lowercase().contains(a) }
 
@@ -207,9 +297,6 @@ class Discover(private val platform: Platform, private val library: Library, pri
             Shelf(l.name, l.source, if (n == 1) "1 song by an artist you play" else if (n > 0) "$n songs by artists you play" else "Popular right now", ts)
         }
 
-        val mix = (ytShelves.flatMap { it.tracks.take(4) } + scored.flatMap { s -> s.third.filter(::yours) })
-            .distinctBy { it.songKey }.shuffled().take(30)
-        val mixShelf = if (mix.size >= 5) listOf(Shelf("Your mix", "YouTube Music · Spotify · Apple Music", "Made from what you play", mix)) else emptyList()
-        mixShelf + ytShelves + listShelves
+        ytShelves + listShelves
     }
 }

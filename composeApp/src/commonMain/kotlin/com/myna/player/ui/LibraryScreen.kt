@@ -69,12 +69,13 @@ import kotlinx.coroutines.launch
 
 private const val DAY_MS = 86_400_000L
 private fun songKey(title: String, artist: String) = "${title.lowercase()}|${artist.lowercase()}"
-private fun plural(n: Int, w: String) = "$n $w${if (n == 1) "" else "s"}"
+internal fun plural(n: Int, w: String) = "$n $w${if (n == 1) "" else "s"}"
 
 /** The title and songs behind a [Page.ListP] id. */
-internal fun songList(app: AppCtx, id: String, lib: List<Track>): Pair<String, List<Track>> {
-    val l = app.library
-    val now = app.platform.nowMs()
+internal fun songList(app: AppCtx, id: String, lib: List<Track>) = songList(app.library, app.platform.nowMs(), id, lib)
+
+/** The same without a screen, for the car. */
+internal fun songList(l: com.myna.player.Library, now: Long, id: String, lib: List<Track>): Pair<String, List<Track>> {
     return when {
         id == "liked" -> "Liked songs" to l.likes.tracks
         id == "added" -> "Recently added" to lib.sortedByDescending { it.addedAt }.take(25)
@@ -90,7 +91,8 @@ internal fun songList(app: AppCtx, id: String, lib: List<Track>): Pair<String, L
             val at = { t: Track -> last[songKey(t.title, t.artist)] ?: 0L }
             "Not played in a while" to lib.filter { now - at(it) > 30 * DAY_MS }.sortedByDescending(at).take(40)
         }
-        id.startsWith("pl:") -> id.removePrefix("pl:").let { it to l.playlists.songs(it).tracks }
+        id.startsWith("pl:") -> id.removePrefix("pl:").let { it to (l.playlists.smart(it)?.songs(l, lib, now) ?: l.playlists.songs(it).tracks) }
+        id.startsWith("tag:") -> id.removePrefix("tag:").let { tag -> tag to l.everything(lib).filter { tag in l.tags.of(it) } }
         id.startsWith("folder:") -> id.removePrefix("folder:").let { f -> f.substringAfterLast('/').ifEmpty { "Phone" } to lib.filter { it.folder == f } }
         else -> "" to emptyList()
     }
@@ -128,21 +130,23 @@ fun LibraryScreen(app: AppCtx) {
         1 -> plural(albums.size, "album")
         2 -> plural(artists.size, "artist")
         3 -> "${plural(pls.names.size, "playlist")} · 4 auto"
+        5 -> plural(app.library.tags.names.size, "tag")
         else -> plural(folders.size, "folder")
     }
     var naming by remember { mutableStateOf(false) }
     val grid = rememberLazyGridState()
     val cols = if (app.wide) GridCells.Adaptive(170.dp) else GridCells.Fixed(2)
 
+    PickFrom(app, if (tab == 0) songs else emptyList())
     Box(Modifier.fillMaxSize()) {
         LazyVerticalGrid(cols, Modifier.fillMaxSize(), grid, contentPadding = PAD, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item(span = { GridItemSpan(maxLineSpan) }) { Header("Library", small, app, search = true) }
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("Songs", "Albums", "Artists", "Playlists", "Folders").forEachIndexed { i, s -> Chip(s, tab == i) { nav.libTab = i } }
+                    listOf("Songs", "Albums", "Artists", "Playlists", "Folders", "Tags").forEachIndexed { i, s -> Chip(s, tab == i) { nav.picked.clear(); nav.libTab = i } }
                 }
             }
-            if (tracks.isEmpty() && tab != 3) {
+            if (tracks.isEmpty() && tab != 3 && tab != 5) {
                 item(span = { GridItemSpan(maxLineSpan) }) { EmptyLibrary(app) }
                 return@LazyVerticalGrid
             }
@@ -160,7 +164,7 @@ fun LibraryScreen(app: AppCtx) {
                     items(songs.size, key = { "s" + songs[it].id }, span = { GridItemSpan(maxLineSpan) }) { i ->
                         val t = songs[i]
                         val on = st.current?.id == t.id
-                        SongRow(t, on, trail = { SongMenu(app, t, on) }) { app.engine.play(songs, i, from = "Library") }
+                        PickRow(app, t, on, trail = { SongMenu(app, t, on) }) { app.engine.play(songs, i, from = "Library") }
                     }
                 }
                 1 -> {
@@ -185,7 +189,12 @@ fun LibraryScreen(app: AppCtx) {
                     }
                 }
                 3 -> {
-                    item(span = { GridItemSpan(maxLineSpan) }) { Row { ActionTile(Ic.plus, "New playlist", true) { naming = true } } }
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            ActionTile(Ic.plus, if (app.wide) "New playlist" else "Playlist", true) { naming = true }
+                            ActionTile(Ic.sparkle, if (app.wide) "New smart playlist" else "Smart", false) { nav.push(Page.SmartP(null)) }
+                        }
+                    }
                     item(span = { GridItemSpan(maxLineSpan) }) { SectionHead("Made for you", "auto") }
                     items(listOf("liked", "added", "repeat", "forgotten"), key = { "auto$it" }) { AutoTile(app, it, tracks) }
                     item(span = { GridItemSpan(maxLineSpan) }) { SectionHead("Your playlists") }
@@ -195,7 +204,23 @@ fun LibraryScreen(app: AppCtx) {
                             Txt("Make one above, or use ⋯ on any song.", 13, color = p.sub, lines = 2)
                         }
                     }
-                    items(pls.names, key = { "pl$it" }, span = { GridItemSpan(maxLineSpan) }) { PlaylistRow(app, it) }
+                    items(pls.folders, key = { "pf$it" }, span = { GridItemSpan(maxLineSpan) }) { f ->
+                        LibRow({ IconTile(Ic.folder, p.soft, p.ink) }, f, "Folder · ${plural(pls.names.count { pls.folderOf(it) == f }, "playlist")}", { nav.push(Page.FolderP(f)) }) { Ico(Ic.chev, 18.dp, p.sub) }
+                    }
+                    item(span = { GridItemSpan(maxLineSpan) }) { PlaylistRows(app, pls.names.filter { pls.folderOf(it) == null }) }
+                }
+                5 -> {
+                    val tags = app.library.tags
+                    if (tags.names.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+                        Tile(Modifier.fillMaxWidth(), pad = 18.dp) {
+                            Txt("No tags yet", 17, FontWeight.ExtraBold)
+                            Txt("Use ⋯ on any song, then Tag…", 13, color = p.sub, lines = 2)
+                        }
+                    }
+                    items(tags.names, key = { "tag$it" }, span = { GridItemSpan(maxLineSpan) }) { n ->
+                        val ts by rememberSongs(app, "tag:$n")
+                        LibRow({ IconTile(Ic.tag, p.lav, p.ink) }, n, plural(ts.size, "song"), { nav.push(Page.ListP("tag:$n")) }) { Ico(Ic.chev, 18.dp, p.sub) }
+                    }
                 }
                 else -> items(folders, key = { "f" + it.first }, span = { GridItemSpan(maxLineSpan) }) { (f, ts) ->
                     Row(
@@ -278,30 +303,9 @@ private fun AutoTile(app: AppCtx, id: String, lib: List<Track>) {
     }
 }
 
-@Composable
-private fun PlaylistRow(app: AppCtx, name: String) {
-    val p = LocalPal.current
-    val ts = app.library.playlists.songs(name).tracks
-    Row(
-        Modifier.fillMaxWidth().edge(Rnd(16.dp)).clip(Rnd(16.dp)).background(p.tile)
-            .clickable { app.nav.push(Page.ListP("pl:$name")) }.padding(start = 8.dp, top = 8.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Mosaic(ts, 46.dp)
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Txt(name, 15, FontWeight.ExtraBold)
-            Txt(plural(ts.size, "song"), 13, FontWeight.SemiBold, p.sub)
-        }
-        var ask by remember { mutableStateOf(false) }
-        MoreBtn(listOf("Delete playlist" to { ask = true }), p.sub)
-        if (ask) DeleteDialog(name, { app.library.playlists.delete(name) }) { ask = false }
-    }
-}
-
 /** A 2×2 grid of the first four covers. */
 @Composable
-private fun Mosaic(ts: List<Track>, size: Dp) {
+internal fun Mosaic(ts: List<Track>, size: Dp) {
     if (ts.size < 4) { Cover(ts.firstOrNull(), Modifier.size(size), 10.dp); return }
     Column(Modifier.size(size).clip(Rnd(10.dp))) {
         for (r in 0..1) Row { for (c in 0..1) Cover(ts[r * 2 + c], Modifier.size(size / 2), 0.dp) }
@@ -353,17 +357,21 @@ internal fun SongMenu(app: AppCtx, t: Track, current: Boolean, playlist: String?
     var open by remember { mutableStateOf(false) }
     var pick by remember { mutableStateOf(false) }
     var naming by remember { mutableStateOf(false) }
+    var tagging by remember { mutableStateOf(false) }
     val close = { open = false; pick = false }
     Box {
         IconBtn(Ic.more, if (current) p.onBlock else p.sub) { open = true }
         DropdownMenu(open, close) {
             if (pick) {
-                pls.names.forEach { n -> MenuItem(n) { pls.songs(n).add(t); close() } }
+                pls.own.forEach { n -> MenuItem(n) { pls.songs(n).add(t); close() } }
                 MenuItem("New playlist…") { close(); naming = true }
             } else {
+                MenuItem("Play next") { app.engine.enqueue(t, next = true); close() }
+                MenuItem("Add to queue") { app.engine.enqueue(t, next = false); close() }
                 MenuItem(if (app.library.likes.has(t)) "Unlike" else "Like") { app.library.likes.toggle(t); close() }
                 if (t.online) MenuItem(if (app.library.saved.has(t)) "Remove from library" else "Add to library") { app.library.toggleSaved(t); close() }
                 MenuItem("Add to playlist…") { pick = true }
+                MenuItem("Tag…") { close(); tagging = true }
                 if (t.online || t.album.isNotBlank()) MenuItem("Go to album") { close(); goToAlbum(app, t) }
                 MenuItem("Go to artist") { close(); app.nav.push(Page.ArtistP(t.artist)) }
                 if (playlist != null) MenuItem("Remove from playlist") { pls.songs(playlist).remove(t); close() }
@@ -371,40 +379,37 @@ internal fun SongMenu(app: AppCtx, t: Track, current: Boolean, playlist: String?
         }
     }
     if (naming) NameDialog({ pls.create(it); pls.songs(it.trim()).add(t) }) { naming = false }
+    if (tagging) TagDialog(app, listOf(t)) { tagging = false }
 }
 
 @Composable
 internal fun MenuItem(label: String, onClick: () -> Unit) = DropdownMenuItem({ Txt(label, 15, FontWeight.Bold) }, onClick)
 
+/** Asks for a name. One in [taken] can't be used again. */
 @Composable
-internal fun NameDialog(onDone: (String) -> Unit, onClose: () -> Unit) {
-    val p = LocalPal.current
-    var name by remember { mutableStateOf("") }
-    MynaDialog("New playlist", "Create", Lime to OnLime, enabled = name.isNotBlank(), onConfirm = { onDone(name) }, onClose = onClose) {
-        Box(Modifier.fillMaxWidth().clip(Rnd(14.dp)).background(p.tray).padding(14.dp)) {
-            if (name.isEmpty()) Txt("Name", 16, FontWeight.SemiBold, p.sub)
-            BasicTextField(
-                name, { name = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                textStyle = TextStyle(color = p.ink, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold), cursorBrush = SolidColor(p.ink),
-            )
-        }
+internal fun NameDialog(onDone: (String) -> Unit, title: String = "New playlist", action: String = "Create", start: String = "", taken: List<String> = emptyList(), onClose: () -> Unit) {
+    var name by remember { mutableStateOf(start) }
+    MynaDialog(title, action, Lime to OnLime, enabled = name.isNotBlank() && name.trim() !in taken, onConfirm = { onDone(name) }, onClose = onClose) {
+        Input(name, "Name", Modifier.fillMaxWidth()) { name = it }
     }
 }
 
 /** Asks before a playlist is deleted: it can't be brought back. */
 @Composable
-private fun DeleteDialog(name: String, onDelete: () -> Unit, onClose: () -> Unit) =
+internal fun DeleteDialog(name: String, onDelete: () -> Unit, onClose: () -> Unit) =
     MynaDialog("Delete “$name”?", "Delete", Color(0xFFE5484D) to Color.White, onConfirm = onDelete, onClose = onClose) {
         Txt("The playlist goes for good. The songs stay in your library.", 14, FontWeight.SemiBold, LocalPal.current.sub, lines = 3)
     }
 
-/** A dialog in MYNA's look: a rounded tile, a title, and Cancel / [action] pills. */
+/** A dialog in MYNA's look: a rounded tile, a title, and Cancel / [action] pills. Without an [action] there is only Close. */
 @Composable
-private fun MynaDialog(
-    title: String, action: String, colors: Pair<Color, Color>, enabled: Boolean = true,
+internal fun MynaDialog(
+    title: String, action: String?, colors: Pair<Color, Color>, enabled: Boolean = true,
     onConfirm: () -> Unit, onClose: () -> Unit, body: @Composable () -> Unit,
 ) {
     val p = LocalPal.current
+    val nav = LocalNav.current
+    androidx.compose.runtime.DisposableEffect(nav) { nav?.let { it.dialogs++ }; onDispose { nav?.let { it.dialogs-- } } }
     Dialog(onDismissRequest = onClose) {
         Column(
             Modifier.fillMaxWidth().edge(Rnd(26.dp)).clip(Rnd(26.dp)).background(p.tile).padding(20.dp),
@@ -414,9 +419,9 @@ private fun MynaDialog(
             body()
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(Modifier.weight(1f).height(48.dp).clip(Pill).background(p.tray).clickable(onClick = onClose), Alignment.Center) {
-                    Txt("Cancel", 15, FontWeight.ExtraBold)
+                    Txt(if (action == null) "Close" else "Cancel", 15, FontWeight.ExtraBold)
                 }
-                Box(
+                if (action != null) Box(
                     Modifier.weight(1f).height(48.dp).clip(Pill).background(if (enabled) colors.first else p.line)
                         .clickable(enabled) { onConfirm(); onClose() },
                     Alignment.Center,
@@ -463,15 +468,13 @@ fun ListScreen(app: AppCtx, id: String) {
     val tracks by app.library.tracks.collectAsState()
     val st by app.engine.state.collectAsState()
     val pl = if (id.startsWith("pl:")) id.removePrefix("pl:") else null
-    val (title, list) = songList(app, id, tracks)
+    val found by remember(id) { androidx.compose.runtime.derivedStateOf { songList(app, id, tracks) } }
+    val (title, list) = found
+    PickFrom(app, list)
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PAD, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
             PageHdr(app) {
-                if (pl != null) {
-                    var ask by remember { mutableStateOf(false) }
-                    MoreBtn(listOf("Delete playlist" to { ask = true }), tile = true)
-                    if (ask) DeleteDialog(pl, { app.library.playlists.delete(pl); app.nav.back() }) { ask = false }
-                }
+                if (pl != null) PlaylistMenu(app, pl, onPage = true)
             }
         }
         item {
@@ -483,13 +486,15 @@ fun ListScreen(app: AppCtx, id: String) {
         if (list.isEmpty()) item {
             Txt(
                 when (id) { "liked" -> "Tap the heart on a playing song to keep it here."; "repeat" -> "Songs you play twice in a month show here."
-                    "added" -> "New songs on this $device show here."; "forgotten" -> "Songs you haven't played for a month show here."; else -> "Nothing here yet. Use ⋯ on any song to add it." },
+                    "added" -> "New songs on this $device show here."; "forgotten" -> "Songs you haven't played for a month show here."
+                    else -> if (pl != null && app.library.playlists.smart(pl) != null) "No song matches its rules now. Use ⋯ to edit them."
+                    else if (id.startsWith("tag:")) "No song has this tag now." else "Nothing here yet. Use ⋯ on any song to add it." },
                 14, color = p.sub, lines = 3, modifier = Modifier.padding(4.dp),
             )
         } else item { PlayShuffle(app, list, title) }
         itemsIndexed(list, key = { _, t -> t.id }) { i, t ->
             val on = st.current?.id == t.id
-            SongRow(t, on, trail = { SongMenu(app, t, on, pl) }) { app.engine.play(list, i, from = title) }
+            PickRow(app, t, on, trail = { SongMenu(app, t, on, pl?.takeIf { app.library.playlists.smart(it) == null }) }) { app.engine.play(list, i, from = title) }
         }
     }
 }
@@ -533,6 +538,7 @@ fun AlbumScreen(app: AppCtx, key: String) {
     val a = remember(all, key) { all.album(key) } ?: return
     val year = a.tracks.maxOf { it.year }
     val info = listOfNotNull(a.artist, if (year > 0) "$year" else null, plural(a.tracks.size, "song"), fmtTotal(a.tracks.sumOf { it.durationMs })).joinToString(" · ")
+    PickFrom(app, a.tracks)
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PAD, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item { PageHdr(app) { MoreBtn(listOf("Go to artist" to { app.nav.push(Page.ArtistP(a.artist)) }), tile = true) } }
         item {
@@ -545,7 +551,7 @@ fun AlbumScreen(app: AppCtx, key: String) {
             }
         }
         itemsIndexed(a.tracks, key = { _, t -> t.id }) { i, t ->
-            SongRow(t, st.current?.id == t.id, number = t.trackNo) { app.engine.play(a.tracks, i, from = a.title) }
+            PickRow(app, t, st.current?.id == t.id, number = t.trackNo) { app.engine.play(a.tracks, i, from = a.title) }
         }
     }
 }
@@ -574,6 +580,7 @@ fun ArtistScreen(app: AppCtx, name: String) {
     val full = webAlbums.filter { it.kind == "album" }
     val singles = webAlbums.filter { it.kind != "album" }
     val cols = if (app.wide) GridCells.Adaptive(170.dp) else GridCells.Fixed(2)
+    PickFrom(app, top)
     LazyVerticalGrid(cols, Modifier.fillMaxSize(), contentPadding = PAD, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item(span = { GridItemSpan(maxLineSpan) }) { PageHdr(app) }
         item(span = { GridItemSpan(maxLineSpan) }) {
@@ -596,7 +603,7 @@ fun ArtistScreen(app: AppCtx, name: String) {
             items(top.size, key = { "t" + top[it].id }, span = { GridItemSpan(maxLineSpan) }) { i ->
                 val t = top[i]
                 val on = st.current?.id == t.id
-                SongRow(t, on, number = i + 1, cover = true, trail = { SongMenu(app, t, on) }) { app.engine.play(top, i, from = name) }
+                PickRow(app, t, on, number = i + 1, cover = true, trail = { SongMenu(app, t, on) }) { app.engine.play(top, i, from = name) }
             }
         }
         if (albums.isNotEmpty() || full.isNotEmpty()) {
@@ -625,7 +632,8 @@ fun OnlineAlbumScreen(app: AppCtx, a: OnlineAlbum) {
     val p = LocalPal.current
     val st by app.engine.state.collectAsState()
     val songs by produceState<List<Track>?>(null, a.id) { value = app.platform.online?.album(a).orEmpty() }
-    val list = songs.orEmpty()
+    val list = songs ?: emptyList()
+    PickFrom(app, list)
     val info = listOfNotNull(
         a.artist, if (a.year > 0) "${a.year}" else null,
         if (list.isEmpty()) null else plural(list.size, "song"), if (list.isEmpty()) null else fmtTotal(list.sumOf { it.durationMs }),
@@ -653,7 +661,7 @@ fun OnlineAlbumScreen(app: AppCtx, a: OnlineAlbum) {
         }
         itemsIndexed(list, key = { _, t -> t.id }) { i, t ->
             val on = st.current?.id == t.id
-            SongRow(t, on, number = t.trackNo, trail = { SongMenu(app, t, on) }) { app.engine.play(list, i, from = a.title) }
+            PickRow(app, t, on, number = t.trackNo, trail = { SongMenu(app, t, on) }) { app.engine.play(list, i, from = a.title) }
         }
     }
 }

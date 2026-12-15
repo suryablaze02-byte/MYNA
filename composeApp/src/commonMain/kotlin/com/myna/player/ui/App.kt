@@ -61,7 +61,7 @@ sealed interface Page {
     data object Lib : Page
     data object Search : Page
     data object Settings : Page
-    /** A Settings page: 0 Playback, 1 Appearance & covers, 2 Library, 3 Sleep timer, 4 Your stats, 5 About. */
+    /** A Settings page: 0 Playback, 1 Appearance & covers, 2 Library, 3 Sleep timer, 4 Your stats, 5 About, 6 Sound, 7 Region, 8 Add-ons, 9 Equaliser, 10 Headphones, 11 Accounts, 12 Android Auto. */
     data class Set(val which: Int) : Page
     data class AlbumP(val key: String) : Page
     data class ArtistP(val name: String) : Page
@@ -73,6 +73,16 @@ sealed interface Page {
     data class SongAlbumP(val track: com.myna.player.Track) : Page
     /** A Discover shelf (a chart or mix) opened as a full playlist. */
     data class ShelfP(val title: String) : Page
+    /** The longer top lists of Your stats. */
+    data object Top : Page
+    /** Names the song that is playing nearby. */
+    data object ListenP : Page
+    /** The story of the days [from] to [to]: a year, or a month. */
+    data class RewindP(val title: String, val from: Long, val to: Long) : Page
+    /** Makes a smart playlist, or edits the one called [name]. */
+    data class SmartP(val name: String?) : Page
+    /** The playlists in a folder. */
+    data class FolderP(val name: String) : Page
 }
 
 /** Screen stack plus the Now Playing sheet. [back] returns false when there is nothing left to close. */
@@ -97,27 +107,56 @@ class Nav {
     /** Inside Now Playing: 0 player, 1 lyrics, 2 queue, 3 sleep sheet. */
     var npPage by mutableIntStateOf(0)
     var query by mutableStateOf("")
+    /** Your stats: the days shown; null is this month. */
+    var span by mutableStateOf<com.myna.player.StatSpan?>(null)
+    var topKind by mutableIntStateOf(0)
+
+    /** Songs picked on the page showing now, by id, and the list they are picked from. */
+    val picked = mutableStateListOf<String>()
+    var pool: List<com.myna.player.Track> = emptyList()
+    private var anchor: String? = null
+    /** Open dialogs keep their own Esc and Ctrl+A. */
+    var dialogs = 0
+    val pickedTracks get() = picked.toSet().let { s -> pool.filter { it.id in s } }
+    fun pick(id: String) { if (id in picked) picked.remove(id) else picked.add(id); anchor = id }
+    /** Everything from the last picked song to this one. */
+    fun pickTo(id: String) {
+        val a = pool.indexOfFirst { it.id == anchor }
+        val b = pool.indexOfFirst { it.id == id }
+        if (a < 0 || b < 0) return pick(id)
+        pool.subList(minOf(a, b), maxOf(a, b) + 1).forEach { if (it.id !in picked) picked.add(it.id) }
+    }
+    fun selectAll(): Boolean {
+        if (dialogs > 0 || pool.isEmpty()) return false
+        picked.clear(); picked.addAll(pool.map { it.id })
+        return true
+    }
+    fun esc() = dialogs == 0 && back()
     val top: Page get() = stack.last()
     val root: Page get() = stack.first()
-    val inSettings: Boolean get() = top == Page.Settings || top is Page.Set
+    val inSettings: Boolean get() = top == Page.Settings || top is Page.Set || top == Page.Top || top is Page.RewindP
 
-    fun go(p: Page) { stack.clear(); stack.add(p); nowPlaying = false }
-    fun push(p: Page) { stack.add(p); nowPlaying = false }
+    fun go(p: Page) { picked.clear(); stack.clear(); stack.add(p); nowPlaying = false }
+    fun push(p: Page) { picked.clear(); stack.add(p); nowPlaying = false }
     fun back(): Boolean {
         if (nowPlaying && npPage != 0) { npPage = 0; return true }
         if (nowPlaying) { nowPlaying = false; return true }
+        if (picked.isNotEmpty()) { picked.clear(); return true }
         if (stack.size > 1) { stack.removeAt(stack.lastIndex); return true }
         if (top != Page.Home) { go(Page.Home); return true }
         return false
     }
 }
 
+/** For dialogs, which tell it they are open. */
+val LocalNav = androidx.compose.runtime.staticCompositionLocalOf<Nav?> { null }
+
 class AppCtx(val platform: Platform, val engine: Engine, val library: Library, val nav: Nav, val wide: Boolean)
 
 @Composable
 fun MynaApp(platform: Platform, engine: Engine, library: Library, nav: Nav) {
     MynaTheme(library.prefs.theme.v, library.prefs.skin.v) {
-        CompositionLocalProvider(LocalArt provides library.art) {
+        CompositionLocalProvider(LocalArt provides library.art, LocalNav provides nav) {
             val p = LocalPal.current
             BoxWithConstraints(Modifier.fillMaxSize().background(p.tray.copy(alpha = 1f))) {
                 SkinWall()
@@ -147,7 +186,12 @@ private fun PageContent(app: AppCtx) {
         Page.Lib -> LibraryScreen(app)
         Page.Search -> SearchScreen(app)
         Page.Settings -> SettingsScreen(app)
-        is Page.Set -> SettingsPage(app, pg.which)
+        is Page.Set -> if (pg.which == 4) StatsScreen(app) else SettingsPage(app, pg.which)
+        Page.Top -> TopScreen(app)
+        Page.ListenP -> ListenScreen(app)
+        is Page.RewindP -> RewindScreen(app, pg)
+        is Page.SmartP -> androidx.compose.runtime.key(pg) { SmartScreen(app, pg.name) }
+        is Page.FolderP -> FolderScreen(app, pg.name)
         is Page.AlbumP -> AlbumScreen(app, pg.key)
         is Page.ArtistP -> ArtistScreen(app, pg.name)
         is Page.ListP -> ListScreen(app, pg.id)
@@ -179,6 +223,7 @@ private fun PhoneLayout(app: AppCtx) {
             Modifier.align(Alignment.BottomCenter).onSizeChanged { barH = with(d) { it.height.toDp() } }.padding(horizontal = 12.dp).padding(bottom = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            PickBar(app)
             if (st.current != null) MiniPlayer(app)
             TabBar(app)
         } }
@@ -245,7 +290,7 @@ private fun WideLayout(app: AppCtx) {
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars)) {
         Row(Modifier.weight(1f)) {
             Sidebar(app)
-            Box(Modifier.weight(1f)) { PageContent(app) }
+            Box(Modifier.weight(1f)) { PageContent(app); PickBar(app, Modifier.align(Alignment.BottomCenter).padding(16.dp)) }
             if (app.nav.lyricsOpen) LyricsPanel(app)
             if (app.nav.queueOpen) QueuePanel(app)
         }

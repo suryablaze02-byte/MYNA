@@ -53,6 +53,8 @@ fun DiscoverScreen(app: AppCtx) {
     val p = LocalPal.current
     val d = app.library.discover
     val shelves by d.shelves.collectAsState()
+    val mixes by d.mixes.collectAsState()
+    val releases by d.releases.collectAsState()
     val loading by d.loading.collectAsState()
     val st by app.engine.state.collectAsState()
     val problem = app.platform.online?.problem ?: if (app.platform.online == null) "Online music comes to Windows next" else null
@@ -71,17 +73,39 @@ fun DiscoverScreen(app: AppCtx) {
                 if (problem == null) {
                     if (loading) CircularProgressIndicator(Modifier.size(24.dp).padding(2.dp), color = p.ink, strokeWidth = 2.dp)
                     else IconBtn(Ic.refresh) { d.refresh() }
+                    if (app.wide) {
+                        var asking by remember { mutableStateOf(false) }
+                        Spacer(Modifier.width(8.dp))
+                        HdrBtn(Ic.mic) { asking = true }
+                        if (asking) MynaDialog("What song is this?", null, Lime to OnLime, onConfirm = {}, onClose = { asking = false }) { Listen(app) { asking = false } }
+                    } else { Spacer(Modifier.width(8.dp)); HdrBtn(Ic.mic) { app.nav.push(Page.ListenP) } }
                 }
             }
         }
         if (problem != null) {
             item { Tile(Modifier.fillMaxWidth(), pad = 20.dp) { Txt(problem, 15, FontWeight.Bold, lines = 3) } }
-        } else if (shelves.isEmpty()) {
+        } else if (shelves.isEmpty() && mixes.isEmpty()) {
             item {
                 Tile(Modifier.fillMaxWidth(), pad = 20.dp) {
                     Txt(if (loading) "Finding music for you…" else "Couldn't load Discover.", 15, FontWeight.Bold, lines = 2)
                     Spacer(Modifier.height(4.dp))
                     Txt(if (loading) "Picking songs from what you play." else "Check the internet and tap refresh.", 13, color = p.sub, lines = 2)
+                }
+            }
+        }
+        if (mixes.isNotEmpty()) {
+            item(key = "mixes") { SectionHead("Made for you today") }
+            item(key = "mixrow") {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    itemsIndexed(mixes) { _, m -> AlbumCard(m.tracks.first(), m.title, m.why, if (app.wide) 180.dp else 150.dp) { app.nav.push(Page.ShelfP(m.title)) } }
+                }
+            }
+        }
+        if (releases.isNotEmpty()) {
+            item(key = "new") { SectionHead("New from your artists") }
+            item(key = "newrow") {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    itemsIndexed(releases) { _, a -> AlbumCard(a.coverTrack, a.title, a.artist, if (app.wide) 160.dp else 140.dp) { app.nav.push(Page.OnlineAlbumP(a)) } }
                 }
             }
         }
@@ -220,7 +244,8 @@ fun ShelfScreen(app: AppCtx, title: String) {
     val p = LocalPal.current
     val shelves by app.library.discover.shelves.collectAsState()
     val st by app.engine.state.collectAsState()
-    val shelf = shelves.firstOrNull { it.title == title }
+    val mixes by app.library.discover.mixes.collectAsState()
+    val shelf = (mixes + shelves).firstOrNull { it.title == title }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PAD, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item { PageHdr(app) }
         if (shelf == null) {
@@ -228,6 +253,7 @@ fun ShelfScreen(app: AppCtx, title: String) {
             return@LazyColumn
         }
         val list = shelf.tracks
+        item { PickFrom(app, list) }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Tile(Modifier.fillMaxWidth(), pad = 16.dp) {
@@ -246,7 +272,7 @@ fun ShelfScreen(app: AppCtx, title: String) {
         }
         itemsIndexed(list, key = { i, t -> "$i" + t.id }) { i, t ->
             val on = st.current?.id == t.id
-            SongRow(t, on, number = i + 1, cover = true, trail = { SongMenu(app, t, on) }) { app.engine.play(list, i, from = shelf.title) }
+            PickRow(app, t, on, number = i + 1, cover = true, trail = { SongMenu(app, t, on) }) { app.engine.play(list, i, from = shelf.title) }
         }
     }
 }

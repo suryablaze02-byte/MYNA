@@ -154,6 +154,7 @@ fun HomeScreen(app: AppCtx) {
     LazyColumn(Modifier.fillMaxHeight().widthIn(max = 1200.dp), contentPadding = PAD, verticalArrangement = Arrangement.spacedBy(GAP(app))) {
         item { Header("Home", greet, app, gear = true) }
         item { UpdateTile(app, banner = true) }
+        item { RewindBanner(app) }
         if (tracks.isEmpty() && liked.isEmpty() && recent.isEmpty()) {
             item { EmptyLibrary(app) }
             return@LazyColumn

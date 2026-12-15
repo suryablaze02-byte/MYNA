@@ -425,7 +425,6 @@ private fun QueueView(app: AppCtx) {
                 }
             }
             item { SectionHead("Up next") }
-            if (rest.isEmpty()) item { Txt("End of the queue", 14, color = p.sub, modifier = Modifier.padding(8.dp)) }
             upNext(app)
         }
         Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -435,62 +434,18 @@ private fun QueueView(app: AppCtx) {
     }
 }
 
-/**
- * The Up next songs. Drag a song by its handle to move it; the X takes it out of the queue.
- * The dragged row follows the mouse or finger and drops into the place it is over.
- */
+/** The Up next songs. Drag a song by its handle to move it; the X takes it out of the queue. */
 fun androidx.compose.foundation.lazy.LazyListScope.upNext(app: AppCtx) {
     item {
         val st by app.engine.state.collectAsState()
         val rest = st.queue.drop(st.index + 1).take(200)
-        val p = LocalPal.current
-        var from by remember { mutableStateOf<Int?>(null) }
-        var dy by remember { mutableStateOf(0f) }
-        var rowH by remember { mutableStateOf(1f) }
-        val gap = with(androidx.compose.ui.platform.LocalDensity.current) { 8.dp.toPx() }
-        fun dropAt() = from?.let { (it + (dy / (rowH + gap)).roundToInt()).coerceIn(0, rest.lastIndex) }
-        val target = dropAt()
         val at = st.index + 1
-        if (rest.isEmpty()) Txt("End of the queue", 14, color = p.sub, modifier = Modifier.padding(8.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            rest.forEachIndexed { i, tr ->
-                androidx.compose.runtime.key(tr.id, i) {
-                    // Rows between the dragged one and its drop place slide over to make room.
-                    val shift = when {
-                        from == null || target == null || i == from -> 0f
-                        i in (from!! + 1)..target -> -(rowH + gap)
-                        i in target until from!! -> rowH + gap
-                        else -> 0f
-                    }
-                    Row(
-                        Modifier.fillMaxWidth()
-                            .zIndex(if (i == from) 1f else 0f)
-                            .graphicsLayer { translationY = if (i == from) dy else shift }
-                            .onSizeChanged { rowH = it.height.toFloat() },
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(Modifier.weight(1f)) {
-                            SongRow(tr, false, trail = {
-                                IconBtn(Ic.x, p.sub, 36.dp) { app.engine.remove(st.index + 1 + i) }
-                                Box(
-                                    Modifier.size(36.dp).pointerInput(tr.id, i, st.index, rest.size) {
-                                        detectDragGestures(
-                                            onDragStart = { from = i; dy = 0f },
-                                            onDragEnd = {
-                                                val f = from; val t = dropAt()
-                                                if (f != null && t != null) app.engine.move(at + f, at + t)
-                                                from = null; dy = 0f
-                                            },
-                                            onDragCancel = { from = null; dy = 0f },
-                                        ) { ch, d -> ch.consume(); dy += d.y }
-                                    },
-                                    contentAlignment = Alignment.Center,
-                                ) { Ico(Ic.grip, 20.dp, p.sub) }
-                            }) { app.engine.jump(st.index + 1 + i) }
-                        }
-                    }
-                }
-            }
+        if (rest.isEmpty()) Txt("End of the queue", 14, color = LocalPal.current.sub, modifier = Modifier.padding(8.dp))
+        DragList(rest, { it.id }, st.index, { a, b -> app.engine.move(at + a, at + b) }) { i, tr, handle ->
+            SongRow(tr, false, trail = {
+                IconBtn(Ic.x, LocalPal.current.sub, 36.dp) { app.engine.remove(at + i) }
+                handle()
+            }) { app.engine.jump(at + i) }
         }
     }
 }

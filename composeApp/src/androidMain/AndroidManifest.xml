@@ -11,6 +11,8 @@
         <package android:name="com.dolby.ds1appUI" />
         <package android:name="com.oneplus.sound.tuner" />
         <package android:name="com.samsung.android.soundassistant" />
+        <!-- Says whether the phone is connected to a car. -->
+        <provider android:authorities="androidx.car.app.connection" />
     </queries>
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
@@ -18,6 +20,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- "What song is this?" in Discover; asked for the first time it is used. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- Cleartext: self-hosted add-ons on a home network are usually plain http://. -->
@@ -51,6 +56,28 @@
             android:name=".PlaybackService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
+        <!-- Android Auto: what can be browsed, and the covers shown with it. CarService checks who connects. -->
+        <service android:name=".CarService" android:exported="true">
+            <intent-filter>
+                <action android:name="android.media.browse.MediaBrowserService" />
+            </intent-filter>
+        </service>
+        <provider android:name=".CarArt" android:authorities="com.myna.player.art" android:exported="true" />
+        <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc" />
+        <receiver android:name=".PlayerWidget" android:exported="false" android:label="MYNA">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info" />
+        </receiver>
+        <!-- Lets another app read a picture shared from Your stats. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="com.myna.player.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/files" />
+        </provider>
         <receiver android:name=".UpdateInstallReceiver" android:exported="false" />
     </application>
 </manifest>

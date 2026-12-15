@@ -3,49 +3,41 @@ package com.myna.player
 import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
-import android.media.audiofx.BassBoost
-import android.media.audiofx.Equalizer
 import android.media.audiofx.Virtualizer
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.exoplayer.ExoPlayer
-import kotlin.math.ln
+import kotlin.math.pow
 
 /**
- * MYNA's own sound effects, like a Walkman: a space (Studio, Stage, Big Hall, Headset), an equaliser
- * preset and Clear Bass. Both decks share one audio session, so the effects carry through a crossfade.
+ * What Android adds around MYNA's own sound ([SpaceProcessor], inside each deck): speed and pitch, the
+ * headset virtualiser, Dolby and the chosen output. Both decks share one audio session.
  */
 class AndroidSound(private val ctx: Context) {
     val session: Int = ctx.getSystemService(AudioManager::class.java).generateAudioSessionId()
-    private val eq = runCatching { Equalizer(0, session) }.getOrNull()
-    private val bass = runCatching { BassBoost(0, session) }.getOrNull()
     private val wide = runCatching { Virtualizer(0, session) }.getOrNull()
     /** The room and width, applied inside each deck by [SpaceProcessor]. */
     val space = Space()
     private val decks = mutableSetOf<ExoPlayer>()
 
-    fun attach(p: ExoPlayer) { decks += p; runCatching { p.setPreferredAudioDevice(preferred) } }
+    fun attach(p: ExoPlayer) { decks += p; pace(p); runCatching { p.setPreferredAudioDevice(preferred) } }
 
     /** The speaker or headphones picked in "Play on"; null lets Android choose. */
     var preferred: android.media.AudioDeviceInfo? = null
         set(v) { field = v; decks.forEach { runCatching { it.setPreferredAudioDevice(v) } } }
     fun detach(p: ExoPlayer) { decks -= p }
 
-    fun apply(space: Int, preset: Int, clearBass: Int) {
-        runCatching {
-            eq?.let { e ->
-                val curve = CURVES.getOrElse(preset) { CURVES[0] }
-                val lo = e.bandLevelRange[0].toInt(); val hi = e.bandLevelRange[1].toInt()
-                for (b in 0 until e.numberOfBands) {
-                    val hz = e.getCenterFreq(b.toShort()) / 1000.0
-                    e.setBandLevel(b.toShort(), (gainAt(curve, hz) * 100).toInt().coerceIn(lo, hi).toShort())
-                }
-                e.enabled = preset != 0
-            }
-        }
-        runCatching { bass?.apply { if (strengthSupported) setStrength((clearBass * 100).toShort()); enabled = clearBass > 0 } }
-        this.space.set(space)
+    /** The sound now; a deck made later starts with it. */
+    private var set = SoundSet()
+
+    fun apply(s: SoundSet) {
+        set = s
+        space.set(s)
         // Android's own virtualiser only helps in headphones, so only Headset uses it.
-        runCatching { wide?.apply { if (space == 4 && strengthSupported) setStrength(1000); enabled = space == 4 } }
+        runCatching { wide?.apply { if (s.space == 4 && strengthSupported) setStrength(1000); enabled = s.space == 4 } }
+        decks.forEach(::pace)
     }
+
+    private fun pace(p: ExoPlayer) { p.playbackParameters = PlaybackParameters(set.speed, 2f.pow(set.semitones / 12f)) }
 
     /** The phone's Dolby Atmos app, if it has one. */
     private fun dolby(): Intent? = DOLBY_APPS.firstNotNullOfOrNull { ctx.packageManager.getLaunchIntentForPackage(it) }
@@ -60,23 +52,5 @@ class AndroidSound(private val ctx: Context) {
             "com.motorola.dolby.dolbyui", "com.dolby.daxappui", "com.dolby.dax2appUI", "com.dolby.atmos",
             "com.dolby.ds1appUI", "com.oneplus.sound.tuner", "com.samsung.android.soundassistant",
         )
-
-        /** Equaliser presets as (Hz, dB) points: Flat, Bass, Vocal, Bright, Warm. */
-        private val CURVES = listOf(
-            listOf(60.0 to 0.0, 14000.0 to 0.0),
-            listOf(60.0 to 6.0, 150.0 to 4.5, 400.0 to 1.0, 1000.0 to 0.0, 14000.0 to 0.0),
-            listOf(60.0 to -2.0, 230.0 to -1.0, 900.0 to 3.0, 3600.0 to 4.0, 14000.0 to 1.0),
-            listOf(60.0 to 0.0, 900.0 to 0.0, 3600.0 to 3.0, 14000.0 to 6.0),
-            listOf(60.0 to 3.0, 230.0 to 2.0, 900.0 to 0.0, 3600.0 to -1.0, 14000.0 to -2.5),
-        )
-
-        /** The curve's gain at [hz], straight lines between points on a log-frequency scale. */
-        private fun gainAt(pts: List<Pair<Double, Double>>, hz: Double): Double {
-            if (hz <= pts.first().first) return pts.first().second
-            if (hz >= pts.last().first) return pts.last().second
-            val i = pts.indexOfLast { it.first <= hz }
-            val (f0, g0) = pts[i]; val (f1, g1) = pts[i + 1]
-            return g0 + (g1 - g0) * (ln(hz / f0) / ln(f1 / f0))
-        }
     }
 }
