@@ -168,6 +168,12 @@ class FeatureTest {
         assertEquals(0, out.count { abs(it.toInt()) >= 32767 })
     }
 
+    @Test fun nothingToPlayIsFine() {
+        // ExoPlayer starts each song by passing one empty buffer as both the input and the output.
+        val empty = ByteBuffer.allocateDirect(0)
+        for (set in listOf(SoundSet(), SoundSet(space = 1), SoundSet(skipSilence = true))) SpaceDsp(Space().apply { set(set) }).process(empty, empty)
+    }
+
     @Test fun evenVolumeMeetsInTheMiddle() {
         fun end(level: Double): Double { val o = play(SoundSet(even = true), tone(500, level, 12.0)); return 20 * log10(o.takeLast(20_000).maxOf { abs(it.toInt()) } / 32767.0) }
         assertTrue(abs(end(0.7) - end(0.15)) < 1.5, "${end(0.7)} ${end(0.15)}")

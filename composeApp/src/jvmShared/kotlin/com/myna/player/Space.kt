@@ -172,6 +172,8 @@ class SpaceDsp(private val s: Space) {
 
     /** Reads stereo frames from [input] and writes them, with the space and [gain], to [out]. */
     fun process(input: ByteBuffer, out: ByteBuffer, gain: Float = 1f) {
+        // ExoPlayer starts a song with one empty buffer as both input and output, which can't be copied into itself.
+        if (!input.hasRemaining()) return
         val f = s.fx
         if (f !== tuned || rate != tunedRate) tune(f)
         if (f.skipSilence) {
